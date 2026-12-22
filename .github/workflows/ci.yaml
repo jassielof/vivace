@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  quality:
+    name: Code quality checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4"
+      - name: Check formatting
+        run: swift format lint --strict --recursive Sources Tests Package.swift
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4"
+      - name: Build
+        run: swift build
+
+  test:
+    name: Test on ${{ matrix.os }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Zsh and Fish
+        if: runner.os == 'Linux'
+        run: |
+          sudo add-apt-repository ppa:fish-shell/release-4
+          sudo apt update
+          sudo apt install --yes zsh fish
+      - name: Install Fish
+        if: runner.os == 'macOS'
+        run: brew install fish
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Install Asciidoctor
+        run: gem install asciidoctor
+      - name: Set up Nushell
+        uses: hustcer/setup-nu@v3
+      - name: Set up Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4"
+      - name: Run tests
+        run: swift test
+
+  docs:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Install Asciidoctor
+        run: gem install asciidoctor
+      - name: Build documentation
+        run: |
+          mkdir -p .build/pages
+          asciidoctor README.adoc -o .build/pages/index.html
+          asciidoctor Tests/VivaceTests/Snapshots/vivace.adoc -o .build/pages/cli-reference.html
+      - name: Upload pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: .build/pages
+
+  deploy:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    needs: docs
+    if: github.event_name != 'pull_request'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deployment
+        id: deployment
+        uses: actions/deploy-pages@v5

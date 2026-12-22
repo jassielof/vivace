@@ -1,0 +1,100 @@
+= Vivace
+
+[abstract]
+--
+A CLI parsing, help, completion, documentation, and terminal styling package for Swift 6.4.
+
+This package ships two modules:
+
+* *Vivace* — declarative `@CommandBuilder` and imperative command trees, typed flags, persistent flags before subcommands, environment fallbacks, `Decodable` extraction for flags and named positionals, `async throws` hooks, accessible help rendering (`Options:` above `Commands:` and `Built-in commands:`), context-aware shell completions (Bash, Zsh, Fish, PowerShell, Nushell), and AsciiDoc documentation generation. Evolved from Fangz.
+* *Vivid* — zero-copy UTF-8 & grapheme-aware ANSI terminal styling, `NO_COLOR`/`FORCE_COLOR`/`CLICOLOR` detection, `AdaptiveColor` and WCAG 2.1 contrast helpers, colors (ANSI-16, ANSI-256, TrueColor), word wrapping, box-model layout, perimeter gradient borders, padding/margins, lists, tables (with `maxCellWidth`, alignment, and rounded style), and trees. Evolved from Carnaval.
+--
+
+== Installation
+
+Add `Vivace` to your `Package.swift` dependencies and depend on the `Vivace` and/or `Vivid` library products:
+
+[source,swift]
+----
+dependencies: [
+    .package(url: "https://github.com/jassielof/Vivace.git", from: "0.1.0"),
+],
+targets: [
+    .executableTarget(
+        name: "MyCLI",
+        dependencies: [
+            .product(name: "Vivace", package: "Vivace"),
+            .product(name: "Vivid", package: "Vivace"),
+        ]
+    ),
+]
+----
+
+== Quick start
+
+=== Vivace
+
+[source,swift]
+----
+import Vivace
+
+enum OutputFormat: String, CaseIterable, Decodable {
+    case text, json, yaml
+}
+
+struct DeployArgs: Decodable {
+    let environment: String
+    let format: OutputFormat
+    let verbose: Bool
+    let artifacts: [String]
+}
+
+let app = try App("mycli", brief: "Manage workspaces and releases.", version: "1.0.0", envPrefix: "MYCLI") {
+    Switch("verbose", short: "v", brief: "Enable verbose output.", persistent: true)
+    Option("format", of: OutputFormat.self, short: "f", brief: "Output format.", default: .text)
+
+    Subcommand("deploy", brief: "Deploy artifacts.") {
+        Argument("environment", required: true, allowedValues: ["staging", "production"])
+        Argument("artifacts", variadic: true)
+        AsyncRun { ctx in
+            let args: DeployArgs = try ctx.extract()
+            print("Deploying \(args.artifacts) to \(args.environment) as \(args.format)")
+        }
+    }
+}
+
+try await app.executeProcessAsync()
+----
+
+=== Vivid
+
+[source,swift]
+----
+import Vivid
+
+let theme = AdaptiveColor(light: .rgb(30, 30, 46), dark: .rgb(205, 214, 244))
+let fg = theme.resolve(isDarkBackground: true)
+
+let banner = Style()
+    .fg(fg)
+    .bold()
+    .padding(.horizontal(1))
+    .border(.rounded)
+    .borderForegroundBlend([.rgb(255, 120, 80), .rgb(80, 180, 255)])
+    .render("Vivid")
+
+print(banner)
+----
+
+== Development
+
+[source,sh]
+----
+swift build
+swift test
+swift format lint --strict --recursive Sources Tests Package.swift
+----
+
+== License
+
+Mozilla Public License Version 2.0. See `LICENSE.txt`.
