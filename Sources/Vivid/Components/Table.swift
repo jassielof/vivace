@@ -41,6 +41,26 @@ public func renderTable(
   return out
 }
 
+/// Styles single-line body cells before truncation and column measurement.
+/// Both indices start at zero. Headers keep the table's default styling.
+public func renderTable(
+  headers: [String],
+  rows: [[String]],
+  options: TableOptions = TableOptions(),
+  cellStyle: (Int, Int) -> Style
+) throws(VividError) -> String {
+  guard !headers.isEmpty else { return "" }
+  guard rows.allSatisfy({ $0.count == headers.count }) else {
+    throw .tableColumnCountMismatch
+  }
+  let styled = rows.enumerated().map { row, cells in
+    cells.enumerated().map { column, text in
+      cellStyle(row, column).render(text, profile: options.colorProfile)
+    }
+  }
+  return try renderTable(headers: headers, rows: styled, options: options)
+}
+
 /// Renders an unstyled table to a string.
 public func renderTable(
   headers: [String],

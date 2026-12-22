@@ -53,16 +53,26 @@ public struct TreeOptions: Sendable, Equatable {
 ///
 /// Labels may span several lines; continuation lines are aligned under the label.
 public func renderTree(_ root: TreeNode, options: TreeOptions = TreeOptions()) -> String {
+  renderTree(root, options: options) { _, _ in options.itemStyle }
+}
+
+/// Selects a style once per visible child. Direct children have depth one.
+public func renderTree(
+  _ root: TreeNode, options: TreeOptions = TreeOptions(),
+  itemStyle: (TreeNode, Int) -> Style
+) -> String {
   var out = ""
   options.rootStyle.render(root.label, to: &out, profile: options.colorProfile)
   var prefixParts: [String] = []
-  renderChildren(root.children, options: options, prefixParts: &prefixParts, into: &out)
+  renderChildren(
+    root.children, options: options, itemStyle: itemStyle, prefixParts: &prefixParts, into: &out)
   return out
 }
 
 private func renderChildren(
   _ children: [TreeNode],
   options: TreeOptions,
+  itemStyle: (TreeNode, Int) -> Style,
   prefixParts: inout [String],
   into out: inout String
 ) {
@@ -75,6 +85,7 @@ private func renderChildren(
       child,
       isLast: index == lastVisible,
       options: options,
+      itemStyle: itemStyle,
       prefixParts: &prefixParts,
       into: &out
     )
@@ -85,12 +96,14 @@ private func renderNode(
   _ node: TreeNode,
   isLast: Bool,
   options: TreeOptions,
+  itemStyle: (TreeNode, Int) -> Style,
   prefixParts: inout [String],
   into out: inout String
 ) {
   let branch = isLast ? options.last : options.tee
   let continuation = isLast ? options.space : options.pipe
   let prefix = prefixParts.joined()
+  let style = itemStyle(node, prefixParts.count + 1)
 
   var first = true
   for line in node.label.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -101,14 +114,15 @@ private func renderNode(
     } else {
       renderSegment(options.indenterStyle, continuation, profile: options.colorProfile, into: &out)
     }
-    renderSegment(options.itemStyle, String(line), profile: options.colorProfile, into: &out)
+    renderSegment(style, String(line), profile: options.colorProfile, into: &out)
     first = false
   }
 
   var segment = ""
   options.indenterStyle.render(continuation, to: &segment, profile: options.colorProfile)
   prefixParts.append(segment)
-  renderChildren(node.children, options: options, prefixParts: &prefixParts, into: &out)
+  renderChildren(
+    node.children, options: options, itemStyle: itemStyle, prefixParts: &prefixParts, into: &out)
   prefixParts.removeLast()
 }
 

@@ -328,3 +328,29 @@ struct ComponentsTests {
     #expect(styled == "\u{1B}[1mr\u{1B}[0m\n\u{1B}[2m└── \u{1B}[0m\u{1B}[3ma\u{1B}[0m")
   }
 }
+
+@Test func componentStyleCallbacks() throws {
+  let expanded = Style().transform { "[" + $0 + "]" }
+  let table = try renderTable(headers: ["A", "B"], rows: [["a", "b"], ["c", "d"]]) { row, column in
+    row == 1 && column == 0 ? expanded : Style()
+  }
+  #expect(table.contains("│ [c] │ d │"))
+  #expect(Set(table.split(separator: "\n").map { ansiDisplayWidth(String($0)) }).count == 1)
+
+  let root = TreeNode(
+    "r",
+    children: [
+      TreeNode("hidden", isHidden: true), TreeNode("a", children: [TreeNode("b\nc")]),
+    ])
+  var depths: [Int] = []
+  let tree = renderTree(root) { _, depth in
+    depths.append(depth)
+    return depth == 2 ? expanded : Style()
+  }
+  #expect(depths == [1, 2])
+  #expect(tree == "r\n└── a\n    └── [b]\n        [c]")
+
+  let list = renderList(
+    ["a", "b"], options: ListOptions(itemStyleProvider: { $0 == 1 ? expanded : Style() }))
+  #expect(list.contains("[b]") && !list.contains("[a]"))
+}
