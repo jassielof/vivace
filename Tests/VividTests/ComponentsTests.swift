@@ -354,3 +354,12 @@ struct ComponentsTests {
     ["a", "b"], options: ListOptions(itemStyleProvider: { $0 == 1 ? expanded : Style() }))
   #expect(list.contains("[b]") && !list.contains("[a]"))
 }
+
+@Test func streamingTableMatchesStringRendering() throws {
+  let options = TableOptions(style: .rounded, maxCellWidth: 4, alignments: [.right])
+  let rows = [["abcdef"], ["界"]]
+  var output = "prefix"
+  try renderTable(headers: ["A"], rows: rows, options: options, to: &output)
+  let expected = try renderTable(headers: ["A"], rows: rows, options: options)
+  #expect(output == "prefix" + expected)
+}

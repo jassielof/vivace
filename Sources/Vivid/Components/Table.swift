@@ -37,7 +37,7 @@ public func renderTable(
   options: TableOptions
 ) throws(VividError) -> String {
   var out = ""
-  try renderTableImpl(headers: headers, rows: rows, options: options, to: &out)
+  try renderTable(headers: headers, rows: rows, options: options, to: &out)
   return out
 }
 
@@ -96,7 +96,7 @@ public func renderTableStyled(
   colorProfile: ColorProfile,
   style: TableStyle = .unicode
 ) throws(VividError) {
-  try renderTableImpl(
+  try renderTable(
     headers: headers,
     rows: rows,
     options: TableOptions(style: style, colorProfile: colorProfile),
@@ -118,7 +118,8 @@ public func renderASCIITableStyled(
   try renderTableStyled(headers: headers, rows: rows, colorProfile: colorProfile, style: .ascii)
 }
 
-private func renderTableImpl(
+/// Streams a table with all layout and styling options to the supplied output.
+public func renderTable(
   headers: [String],
   rows: [[String]],
   options: TableOptions,
