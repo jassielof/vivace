@@ -5,6 +5,21 @@ import Vivid
 
 @Suite("UX and Parsing")
 struct UXTests {
+  @Test func replacingSubcommandsUpdatesDispatchAndParents() throws {
+    let root = Command(name: "tool")
+    let old = try root.addSubcommand(name: "old")
+    old.aliases = ["previous"]
+    try root.bindAliases()
+    let child = Command(name: "build")
+    root.subcommands = [child]
+    #expect(old.parent == nil)
+    #expect(root.findSubcommand("old") == nil)
+    #expect(root.findSubcommand("previous") == nil)
+    #expect(child.parent === root)
+    let context = try Parser.parse(root: root, argv: ["build", "--help"])
+    #expect(context.command === child && context.helpRequested)
+  }
+
   private enum OutputMode: String, CaseIterable {
     case pretty, text, minimal, json
   }

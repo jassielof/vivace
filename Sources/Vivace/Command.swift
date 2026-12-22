@@ -365,7 +365,21 @@ public final class Command {
   public var groups: [CommandGroup] = []
   public var flags: [Flag] = []
   public var positionals: [Positional] = []
-  public var subcommands: [Command] = []
+  private var children: [Command] = []
+  /// Replacing children invalidates bound aliases. Call bindAliases after editing the tree.
+  public var subcommands: [Command] {
+    get { children }
+    set {
+      for child in children where child.parent === self { child.parent = nil }
+      children = newValue
+      subcommandByName.removeAll(keepingCapacity: true)
+      subcommandAliases.removeAll(keepingCapacity: true)
+      for child in children {
+        child.parent = self
+        subcommandByName[child.name] = child
+      }
+    }
+  }
   public var exclusiveGroups: [MutuallyExclusiveGroup] = []
   public var hooks: Hooks = Hooks()
   public var minPositionals: Int?
@@ -499,7 +513,7 @@ public final class Command {
       isHidden: isHidden
     )
     sub.parent = self
-    subcommands.append(sub)
+    children.append(sub)
     subcommandByName[sub.name] = sub
     return sub
   }
