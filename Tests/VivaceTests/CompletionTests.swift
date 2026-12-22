@@ -20,7 +20,7 @@ struct CompletionTests {
 
   private func findExecutable(_ name: String) -> String? {
     let env = ProcessInfo.processInfo.environment
-    let pathValue = env["PATH"] ?? ""
+    let pathValue = env["PATH"] ?? env["Path"] ?? ""
     #if os(Windows)
       let separator: Character = ";"
       let extensions = (env["PATHEXT"] ?? ".EXE;.CMD;.BAT;.COM")
@@ -77,6 +77,9 @@ struct CompletionTests {
     }
 
     guard let exe = findExecutable(exeName) else {
+      if ProcessInfo.processInfo.environment["VIVACE_REQUIRE_SHELLS"] == "1" {
+        Issue.record("Missing \(exeName) on PATH while testing \(name)")
+      }
       return
     }
 

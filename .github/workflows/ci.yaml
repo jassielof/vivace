@@ -75,6 +75,8 @@ jobs:
         with:
           swift-version: "6.4"
       - name: Run tests
+        env:
+          VIVACE_REQUIRE_SHELLS: "1"
         run: swift test
 
   docs:
