@@ -19,6 +19,28 @@ public struct Canvas: Sendable, Equatable {
     cells[y * width + x] = value
   }
 
+  /// Draws a layer over this canvas, clipping to the destination bounds.
+  /// Unset cells are transparent. Explicit spaces erase underlying cells.
+  /// Each stored string occupies one grid slot, as with `set(x:y:_:)`.
+  public mutating func overlay(_ layer: Canvas, x: Int = 0, y: Int = 0) {
+    guard x < width, y < height, x > -layer.width, y > -layer.height else { return }
+    let sourceX = max(0, -x)
+    let sourceY = max(0, -y)
+    let targetX = max(0, x)
+    let targetY = max(0, y)
+    let columns = min(width - targetX, layer.width - sourceX)
+    let rows = min(height - targetY, layer.height - sourceY)
+    for row in 0..<rows {
+      let source = (sourceY + row) * layer.width + sourceX
+      let target = (targetY + row) * width + targetX
+      for column in 0..<columns {
+        if let value = layer.cells[source + column] {
+          cells[target + column] = value
+        }
+      }
+    }
+  }
+
   /// Removes all drawn cells.
   public mutating func clear() {
     for index in cells.indices {
