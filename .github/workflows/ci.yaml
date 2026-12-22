@@ -20,7 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Set up Swift
-        uses: swift-actions/setup-swift@v2
+        uses: swift-actions/setup-swift@v3
         with:
           swift-version: "6.4"
       - name: Check formatting
@@ -33,7 +33,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Set up Swift
-        uses: swift-actions/setup-swift@v2
+        uses: swift-actions/setup-swift@v3
         with:
           swift-version: "6.4"
       - name: Build
@@ -71,7 +71,7 @@ jobs:
       - name: Set up Nushell
         uses: hustcer/setup-nu@v3
       - name: Set up Swift
-        uses: swift-actions/setup-swift@v2
+        uses: swift-actions/setup-swift@v3
         with:
           swift-version: "6.4"
       - name: Run tests
