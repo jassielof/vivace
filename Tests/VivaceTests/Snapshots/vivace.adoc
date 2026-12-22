@@ -1,0 +1,1389 @@
+= Vivace Forge: A reference CLI for shipping project workspaces.
+Vivace Contributors <maintainers@example.com>
+v1.0.0, 2026-08-19 -- e2e (sample)
+:toc: auto
+:source-highlighter: highlight.js
+:doctype: book
+:nofooter:
+
+[abstract]
+--
+Vivace Forge is a realistic sample application used to exercise a full command tree. It models project setup, release workflows, configuration, and runtime inspection.
+--
+
+[#cmd-vivace]
+== Synopsis
+
+[source,sh]
+----
+vivace [OPTIONS] <COMMAND>
+----
+
+.Create a service project with verbose output.
+====
+[source,sh]
+----
+vivace --verbose project init api --template service
+----
+====
+
+.Deploy two artifacts using a canary rollout.
+====
+[source,sh]
+----
+vivace deploy production api.tar worker.tar --strategy canary --parallelism 2
+----
+====
+
+== Global options
+
+=== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `local`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+=== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `local`
+
+=== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `local`
+
+=== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `local`
+
+=== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `local`
+
+=== `-h, --help`
+
+Print help.
+
+*Scope:* `built-in`
+
+=== `-V, --version`
+
+Print version.
+
+*Scope:* `built-in`
+
+== Command reference
+
+[#cmd-vivace-project]
+=== `vivace project`
+
+Create, inspect, and list projects.
+
+Project commands manage local workspace metadata without contacting a deployment environment.
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace project [OPTIONS] <COMMAND>
+----
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+==== Subcommands
+
+* xref:cmd-vivace-project-init[`vivace project init`] -- Create a new project workspace.
+* xref:cmd-vivace-project-inspect[`vivace project inspect`] -- Show the resolved project configuration.
+* xref:cmd-vivace-project-list[`vivace project list`] -- List projects in the current workspace.
+
+[#cmd-vivace-project-init]
+=== `vivace project init`
+
+Create a new project workspace.
+
+Initialize a project directory from a template and optionally prepare Git metadata.
+
+Parent: xref:cmd-vivace-project[`vivace project`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace project init [OPTIONS] <directory>
+----
+
+==== Arguments
+
+===== `<directory>`
+
+Directory where the project is created.
+
+*Required* when present in the synopsis.
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+===== `-t, --template <VALUE>`
+
+Project template to initialize.
+
+Templates select the initial module layout and recommended command set.
+
+*Default:* `application`
+
+*Possible values:* `application`, `library`, `service`
+
+*Scope:* `local`
+
+===== `--[no-]git`
+
+Initialize a Git repository.
+
+Use --no-git when the project will be placed inside an existing repository.
+
+*Default:* `true`
+
+*Scope:* `local`
+
+===== `-m, --module <NAME>...`
+
+Add a repeatable starter module.
+
+*Scope:* `local`
+
+[#cmd-vivace-project-inspect]
+=== `vivace project inspect`
+
+Show the resolved project configuration.
+
+Inspect renders the configuration after defaults, files, and command-line overrides are combined.
+
+Parent: xref:cmd-vivace-project[`vivace project`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace project inspect [OPTIONS] <project>
+----
+
+==== Arguments
+
+===== `<project>`
+
+Project name or path.
+
+*Required* when present in the synopsis.
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+===== `-o, --output <VALUE>`
+
+Select the inspection output format.
+
+*Default:* `text`
+
+*Possible values:* `text`, `json`, `yaml`
+
+*Scope:* `local`
+
+===== `--resolved`
+
+Include inherited and defaulted settings.
+
+*Default:* `false`
+
+*Scope:* `local`
+
+[#cmd-vivace-project-list]
+=== `vivace project list`
+
+List projects in the current workspace.
+
+Filter projects by repeatable tags and choose a bounded result set.
+
+Parent: xref:cmd-vivace-project[`vivace project`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace project list [OPTIONS]
+----
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+===== `-t, --tag <TAG>...`
+
+Filter by a repeatable project tag.
+
+*Scope:* `local`
+
+===== `--limit <COUNT>`
+
+Maximum number of projects to return.
+
+*Default:* `25`
+
+*Scope:* `local`
+
+[#cmd-vivace-deploy]
+=== `vivace deploy`
+
+Deploy one or more project artifacts.
+
+Deploy uses an explicit environment, rollout strategy, and optional runtime settings.
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace deploy [OPTIONS] <environment> <artifacts>...
+----
+
+==== Arguments
+
+===== `<environment>`
+
+Target environment.
+
+*Required* when present in the synopsis.
+
+*Possible values:* `development`, `staging`, `production`
+
+===== `<artifacts>...`
+
+Artifact files to deploy.
+
+*Variadic:* accepts multiple values.
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+===== `-s, --strategy <VALUE>`
+
+Rollout strategy.
+
+Canary and blue-green deployments introduce additional validation before traffic is switched.
+
+*Default:* `rolling`
+
+*Possible values:* `rolling`, `canary`, `blue_green`
+
+*Scope:* `local`
+
+===== `-p, --parallelism <COUNT>`
+
+Maximum concurrent deployment workers.
+
+*Default:* `1`
+
+*Scope:* `local`
+
+===== `--timeout <SECONDS>`
+
+Per-artifact timeout in seconds.
+
+*Default:* `30`
+
+*Scope:* `local`
+
+===== `-r, --region <REGION>`
+
+Optional deployment region.
+
+*Possible values:* `us-east`, `us-west`, `eu-central`, `ap-southeast`
+
+*Scope:* `local`
+
+===== `--[no-]wait`
+
+Wait for the rollout to become healthy.
+
+*Default:* `true`
+
+*Scope:* `local`
+
+===== `--dry-run`
+
+Plan the rollout without applying it.
+
+*Scope:* `local`
+
+===== `--force`
+
+Apply despite an existing active rollout.
+
+*Scope:* `local`
+
+===== `-E, --variable <SETTING=STATE>...`
+
+Set a constrained deployment variable.
+
+Variables are validated before the deployment hook executes.
+
+====== Severity levels
+
+[cols="1,4"]
+|===
+| Level | Meaning
+
+| `enabled`
+| Enable the setting.
+
+| `disabled`
+| Disable the setting.
+
+|===
+
+====== Rules and defaults
+
+[cols="2,1,5"]
+|===
+| Rule | Default | Description
+
+| `feature`
+| `disabled`
+| Toggle a named feature for this deployment.
+
+| `telemetry`
+| `enabled`
+| Enable or disable telemetry collection.
+
+| `maintenance`
+| `disabled`
+| Put the service in maintenance mode during rollout.
+
+|===
+
+====== Override behavior
+
+Repeat a key to override an earlier value; the final occurrence wins.
+
+*Scope:* `local`
+
+.Disable telemetry for a canary deployment.
+====
+[source,sh]
+----
+vivace deploy staging --variable telemetry=disabled --strategy canary
+----
+====
+
+[#cmd-vivace-publish]
+=== `vivace publish`
+
+Publish a release manifest.
+
+Publish demonstrates required value flags and command-specific credentials.
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace publish [OPTIONS] <manifest>
+----
+
+==== Arguments
+
+===== `<manifest>`
+
+Release manifest to publish.
+
+*Required* when present in the synopsis.
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+===== `-T, --token <TOKEN>`
+
+Publishing credential.
+
+A token is required even when publishing to a development registry.
+
+*Scope:* `local`
+
+===== `--[no-]signed`
+
+Require a signed manifest.
+
+*Default:* `true`
+
+*Scope:* `local`
+
+[#cmd-vivace-logs]
+=== `vivace logs`
+
+Stream or query service logs.
+
+Logs accepts service names and exposes filters commonly used during deployment investigations.
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace logs [OPTIONS] <service>
+----
+
+==== Arguments
+
+===== `<service>`
+
+Service whose logs should be queried.
+
+*Required* when present in the synopsis.
+
+*Possible values:* `api`, `worker`, `web`
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+===== `--level <VALUE>`
+
+Minimum log level to return.
+
+*Default:* `info`
+
+*Possible values:* `trace`, `debug`, `info`, `warn`, `err`
+
+*Scope:* `local`
+
+===== `-n, --tail <LINES>`
+
+Number of log entries to show.
+
+*Default:* `100`
+
+*Scope:* `local`
+
+===== `-f, --follow`
+
+Continue streaming new log entries.
+
+*Default:* `false`
+
+*Scope:* `local`
+
+===== `--since <RFC3339>`
+
+Only return entries newer than a timestamp.
+
+*Scope:* `local`
+
+[#cmd-vivace-run]
+=== `vivace run`
+
+Run a workspace task with forwarded arguments.
+
+Use -- to preserve dash-prefixed arguments for the underlying task runner.
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace run [OPTIONS] <TASK> [-- <ARGS>...]
+----
+
+==== Arguments
+
+===== `<task>`
+
+Task name to execute.
+
+*Required* when present in the synopsis.
+
+*Possible values:* `build`, `test`, `lint`, `package`
+
+===== `<args>...`
+
+Arguments forwarded unchanged to the task.
+
+*Variadic:* accepts multiple values.
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+===== `--offline`
+
+Disable network access for the task.
+
+*Default:* `false`
+
+*Scope:* `local`
+
+[#cmd-vivace-config]
+=== `vivace config`
+
+Read and update workspace settings.
+
+Configuration commands model nested command trees with constrained positional completions.
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace config [OPTIONS] <COMMAND>
+----
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+==== Subcommands
+
+* xref:cmd-vivace-config-get[`vivace config get`] -- Read one workspace setting.
+* xref:cmd-vivace-config-set[`vivace config set`] -- Update one workspace setting.
+
+[#cmd-vivace-config-get]
+=== `vivace config get`
+
+Read one workspace setting.
+
+Parent: xref:cmd-vivace-config[`vivace config`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace config get [OPTIONS] <setting>
+----
+
+==== Arguments
+
+===== `<setting>`
+
+Workspace setting name.
+
+*Required* when present in the synopsis.
+
+*Possible values:* `output`, `region`, `retries`, `telemetry`
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+[#cmd-vivace-config-set]
+=== `vivace config set`
+
+Update one workspace setting.
+
+Parent: xref:cmd-vivace-config[`vivace config`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace config set [OPTIONS] <setting> <value>
+----
+
+==== Arguments
+
+===== `<setting>`
+
+Workspace setting name.
+
+*Required* when present in the synopsis.
+
+*Possible values:* `output`, `region`, `retries`, `telemetry`
+
+===== `<value>`
+
+New setting value.
+
+*Required* when present in the synopsis.
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+[#cmd-vivace-docs]
+=== `vivace docs`
+
+Print AsciiDoc documentation for this CLI to standard output
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace docs [OPTIONS]
+----
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+[#cmd-vivace-completion]
+=== `vivace completion`
+
+Generate shell completion scripts
+
+Prints a completion script for a shell. Without an argument it uses the shell that launched this program, found by walking up the process tree.
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace completion [OPTIONS] [shell]
+----
+
+==== Arguments
+
+===== `[shell]`
+
+Target shell.
+
+*Possible values:* `bash`, `zsh`, `fish`, `powershell`, `nushell`
+
+*Default:* the shell running this program
+
+==== Options
+
+===== `-v, --verbose`
+
+Print detailed progress information.
+
+Enable verbose progress messages for every command in the selected command path.
+
+*Default:* `false`
+
+*Scope:* `global`
+
+.Show deployment progress.
+====
+[source,sh]
+----
+vivace --verbose deploy staging
+----
+====
+
+===== `--color <VALUE>`
+
+Control terminal color output.
+
+Choose automatic color detection, force color, or disable color entirely.
+
+*Default:* `auto`
+
+*Possible values:* `auto`, `always`, `never`
+
+*Scope:* `global`
+
+===== `-c, --config <PATH>`
+
+Load configuration from a specific file.
+
+Override the default project configuration discovery path.
+
+*Scope:* `global`
+
+===== `-l, --label <NAME>...`
+
+Attach a repeatable label to the operation.
+
+Labels are free-form and are forwarded to project and deployment integrations.
+
+*Scope:* `global`
+
+===== `-D, --define <KEY=VALUE>...`
+
+Set a free-form build definition.
+
+Each definition must use KEY=VALUE syntax. Definitions are not restricted to a fixed key set.
+
+*Scope:* `global`
+
+[#cmd-vivace-help]
+=== `vivace help`
+
+Print this message or the help of the given subcommand(s)
+
+Parent: xref:cmd-vivace[`vivace`]
+
+==== Synopsis
+
+[source,sh]
+----
+vivace help [COMMAND]...
+----
