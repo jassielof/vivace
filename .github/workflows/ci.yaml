@@ -12,6 +12,9 @@ permissions:
   pages: write
   id-token: write
 
+env:
+  SWIFT_VERSION: '6.4.4'
+
 jobs:
   quality:
     name: Code quality checks
@@ -22,7 +25,7 @@ jobs:
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # v1.14.2
         with:
-          swift-version: ${{ runner.os == 'Linux' && 'current' || '6.4.4' }}
+          swift-version: ${{ env.SWIFT_VERSION }}
       - run: swift --version
       - name: Check formatting
         run: swift format lint --strict --recursive Sources Tests Package.swift
@@ -36,7 +39,7 @@ jobs:
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # v1.14.2
         with:
-          swift-version: ${{ runner.os == 'Linux' && 'current' || '6.4.4' }}
+          swift-version: ${{ env.SWIFT_VERSION }}
       - run: swift --version
       - name: Build
         run: swift build
@@ -73,7 +76,7 @@ jobs:
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # v1.14.2
         with:
-          swift-version: ${{ runner.os == 'Linux' && 'current' || '6.4.4' }}
+          swift-version: ${{ env.SWIFT_VERSION }}
       - run: swift --version
       - name: Run tests
         env:
