@@ -16,6 +16,7 @@ let package = Package(
     ),
   ],
   targets: [
+    .executableTarget(name: "VivaceBenchmarks", dependencies: ["Vivace", "Vivid"]),
     .target(
       name: "Vivid",
       swiftSettings: [
