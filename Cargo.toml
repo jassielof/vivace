@@ -5,7 +5,7 @@ edition = "2024"
 description = "A CLI parsing, help, completion, and documentation framework for Rust"
 license = "MPL-2.0"
 readme = "README.adoc"
-repository = "https://github.com/jassielof/Vivace"
+repository = "https://github.com/jassielof/vivace"
 
 [dependencies]
 lipgloss = "0.1.3"

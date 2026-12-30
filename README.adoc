@@ -14,7 +14,7 @@ Add `vivace` to your `Cargo.toml`:
 [source,toml]
 ----
 [dependencies]
-vivace = { git = "https://github.com/jassielof/Vivace" }
+vivace = { git = "https://github.com/jassielof/vivace" }
 ----
 
 == Quick Start
