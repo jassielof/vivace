@@ -687,10 +687,10 @@ impl Command {
             if !seen_names.insert(flag.name.as_str()) {
                 return Err(VivaceError::DuplicateFlag(flag.name.clone()));
             }
-            if let Some(ch) = flag.short {
-                if !seen_shorts.insert(ch) {
-                    return Err(VivaceError::DuplicateShortFlag(ch));
-                }
+            if let Some(ch) = flag.short
+                && !seen_shorts.insert(ch)
+            {
+                return Err(VivaceError::DuplicateShortFlag(ch));
             }
             if flag.negatable && flag.value_type != FlagType::Bool {
                 return Err(VivaceError::InvalidFlagConfiguration(format!(

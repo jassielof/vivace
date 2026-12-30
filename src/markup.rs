@@ -19,11 +19,7 @@ impl ColorMode {
         {
             return Self::Styled;
         }
-        if is_tty {
-            Self::Styled
-        } else {
-            Self::Plain
-        }
+        if is_tty { Self::Styled } else { Self::Plain }
     }
 }
 
@@ -35,25 +31,25 @@ pub fn render(text: &str, mode: ColorMode) -> String {
 
     while i < bytes.len() {
         let b = bytes[i];
-        if matches!(b, b'`' | b'*' | b'_') && is_valid_opening(bytes, i) {
-            if let Some(close) = find_closing(bytes, i + 1, b) {
-                if close > i + 1 {
-                    let inner = &text[i + 1..close];
-                    match mode {
-                        ColorMode::Plain => out.push_str(inner),
-                        ColorMode::Styled => {
-                            let style = match b {
-                                b'`' => Style::new().foreground(Color::from("6")),
-                                b'*' => Style::new().bold(true),
-                                _ => Style::new().italic(true),
-                            };
-                            out.push_str(&style.render(inner));
-                        }
-                    }
-                    i = close + 1;
-                    continue;
+        if matches!(b, b'`' | b'*' | b'_')
+            && is_valid_opening(bytes, i)
+            && let Some(close) = find_closing(bytes, i + 1, b)
+            && close > i + 1
+        {
+            let inner = &text[i + 1..close];
+            match mode {
+                ColorMode::Plain => out.push_str(inner),
+                ColorMode::Styled => {
+                    let style = match b {
+                        b'`' => Style::new().foreground(Color::from("6")),
+                        b'*' => Style::new().bold(true),
+                        _ => Style::new().italic(true),
+                    };
+                    out.push_str(&style.render(inner));
                 }
             }
+            i = close + 1;
+            continue;
         }
 
         let ch = text[i..].chars().next().unwrap();

@@ -161,35 +161,32 @@ pub fn dynamic_suggestions(root: &Command, args: &[String]) -> String {
         }
 
         if let Some(long) = arg.strip_prefix("--") {
-            if !long.contains('=') {
-                if let Some(flag) = find_flag_in_chain(&chain, long) {
-                    if !matches!(flag.value_type, FlagType::Bool | FlagType::Count) {
-                        expecting_flag_value = Some(flag);
-                    }
-                }
+            if !long.contains('=')
+                && let Some(flag) = find_flag_in_chain(&chain, long)
+                && !matches!(flag.value_type, FlagType::Bool | FlagType::Count)
+            {
+                expecting_flag_value = Some(flag);
             }
             continue;
         }
 
         if let Some(short) = arg.strip_prefix('-') {
-            if short.len() == 1 {
-                if let Some(ch) = short.chars().next() {
-                    if let Some(flag) = find_short_flag_in_chain(&chain, ch) {
-                        if !matches!(flag.value_type, FlagType::Bool | FlagType::Count) {
-                            expecting_flag_value = Some(flag);
-                        }
-                    }
-                }
+            if short.len() == 1
+                && let Some(ch) = short.chars().next()
+                && let Some(flag) = find_short_flag_in_chain(&chain, ch)
+                && !matches!(flag.value_type, FlagType::Bool | FlagType::Count)
+            {
+                expecting_flag_value = Some(flag);
             }
             continue;
         }
 
         let current = *chain.last().unwrap();
-        if positional_index == 0 {
-            if let Some(sub) = current.find_subcommand(arg) {
-                chain.push(sub);
-                continue;
-            }
+        if positional_index == 0
+            && let Some(sub) = current.find_subcommand(arg)
+        {
+            chain.push(sub);
+            continue;
         }
         positional_index += 1;
     }
@@ -203,20 +200,19 @@ pub fn dynamic_suggestions(root: &Command, args: &[String]) -> String {
     }
 
     // 2. Completing `--flag=value`.
-    if let Some(body) = prefix.strip_prefix("--") {
-        if let Some((flag_name, val_prefix)) = body.split_once('=') {
-            if let Some(flag) = find_flag_in_chain(&chain, flag_name) {
-                if let Some(allowed) = &flag.allowed_values {
-                    let lines: Vec<String> = allowed
-                        .iter()
-                        .filter(|v| v.starts_with(val_prefix))
-                        .map(|v| format!("--{flag_name}={v}"))
-                        .collect();
-                    return join_lines(&lines);
-                }
-                return format_hint_directive(flag.value_hint_kind);
-            }
+    if let Some(body) = prefix.strip_prefix("--")
+        && let Some((flag_name, val_prefix)) = body.split_once('=')
+        && let Some(flag) = find_flag_in_chain(&chain, flag_name)
+    {
+        if let Some(allowed) = &flag.allowed_values {
+            let lines: Vec<String> = allowed
+                .iter()
+                .filter(|v| v.starts_with(val_prefix))
+                .map(|v| format!("--{flag_name}={v}"))
+                .collect();
+            return join_lines(&lines);
         }
+        return format_hint_directive(flag.value_hint_kind);
     }
 
     // 3. Completing a flag name (including inherited persistent flags!).

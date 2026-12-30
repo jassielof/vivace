@@ -12,17 +12,16 @@ pub enum HelpMode {
 
 /// Detects the current terminal width, defaulting to 80 columns.
 pub fn terminal_width() -> usize {
-    if let Some((terminal_size::Width(w), _)) = terminal_size::terminal_size() {
-        if w > 0 {
-            return w as usize;
-        }
+    if let Some((terminal_size::Width(w), _)) = terminal_size::terminal_size()
+        && w > 0
+    {
+        return w as usize;
     }
-    if let Ok(cols) = std::env::var("COLUMNS") {
-        if let Ok(w) = cols.parse::<usize>() {
-            if w > 0 {
-                return w;
-            }
-        }
+    if let Ok(cols) = std::env::var("COLUMNS")
+        && let Ok(w) = cols.parse::<usize>()
+        && w > 0
+    {
+        return w;
     }
     80
 }
@@ -117,16 +116,16 @@ pub fn render(
             let desc = markup::render(&pos.brief, color_mode);
             append_row(&mut out, &styled_spec, spec.len(), col_width, &desc, width);
 
-            if mode == HelpMode::Full {
-                if let Some(allowed) = &pos.allowed_values {
-                    append_allowed_values(
-                        &mut out,
-                        allowed,
-                        pos.allowed_values_style,
-                        col_width + 2,
-                        color_mode,
-                    );
-                }
+            if mode == HelpMode::Full
+                && let Some(allowed) = &pos.allowed_values
+            {
+                append_allowed_values(
+                    &mut out,
+                    allowed,
+                    pos.allowed_values_style,
+                    col_width + 2,
+                    color_mode,
+                );
             }
         }
     }
@@ -172,27 +171,27 @@ pub fn render(
     for (spec, brief, flag_opt) in &flag_rows {
         let styled_spec = styled(Style::new().foreground(Color::from("2")), spec, color_mode);
         let mut desc = markup::render(brief, color_mode);
-        if mode == HelpMode::Full {
-            if let Some(flag) = flag_opt {
-                let mut tags = Vec::new();
-                if flag.required {
-                    tags.push("required");
+        if mode == HelpMode::Full
+            && let Some(flag) = flag_opt
+        {
+            let mut tags = Vec::new();
+            if flag.required {
+                tags.push("required");
+            }
+            if matches!(
+                flag.value_type,
+                FlagType::Count | FlagType::StringList | FlagType::KeyValueList
+            ) {
+                tags.push("repeatable");
+            }
+            if !tags.is_empty() {
+                let tag_text = format!("({})", tags.join(", "));
+                let styled_tag =
+                    styled(Style::new().faint(true).italic(true), &tag_text, color_mode);
+                if !desc.is_empty() {
+                    desc.push(' ');
                 }
-                if matches!(
-                    flag.value_type,
-                    FlagType::Count | FlagType::StringList | FlagType::KeyValueList
-                ) {
-                    tags.push("repeatable");
-                }
-                if !tags.is_empty() {
-                    let tag_text = format!("({})", tags.join(", "));
-                    let styled_tag =
-                        styled(Style::new().faint(true).italic(true), &tag_text, color_mode);
-                    if !desc.is_empty() {
-                        desc.push(' ');
-                    }
-                    desc.push_str(&styled_tag);
-                }
+                desc.push_str(&styled_tag);
             }
         }
         append_row(
@@ -204,66 +203,66 @@ pub fn render(
             width,
         );
 
-        if mode == HelpMode::Full {
-            if let Some(flag) = flag_opt {
-                let indent = " ".repeat(flag_col_width + 2);
-                if let Some(default) = &flag.default_value {
-                    let label = styled(Style::new().faint(true), "Default:", color_mode);
-                    let val = styled(
-                        Style::new().foreground(Color::from("3")),
-                        &default.display_string(),
-                        color_mode,
-                    );
-                    out.push_str(&format!("{indent}{label} {val}\n"));
-                }
-                if let Some(env_var) = flag.resolved_env_var(&root.env_prefix) {
-                    let label = styled(Style::new().faint(true), "Env:", color_mode);
-                    let val = styled(
-                        Style::new().foreground(Color::from("3")),
-                        &env_var,
-                        color_mode,
-                    );
-                    out.push_str(&format!("{indent}{label} {val}\n"));
-                }
-                if !flag.requires.is_empty() {
-                    let label = styled(Style::new().faint(true), "Requires:", color_mode);
-                    let reqs: Vec<String> = flag
-                        .requires
-                        .iter()
-                        .map(|r| {
-                            styled(
-                                Style::new().foreground(Color::from("3")),
-                                &format!("--{r}"),
-                                color_mode,
-                            )
-                        })
-                        .collect();
-                    out.push_str(&format!("{indent}{label} {}\n", reqs.join(", ")));
-                }
-                if !flag.conflicts_with.is_empty() {
-                    let label = styled(Style::new().faint(true), "Conflicts:", color_mode);
-                    let confs: Vec<String> = flag
-                        .conflicts_with
-                        .iter()
-                        .map(|c| {
-                            styled(
-                                Style::new().foreground(Color::from("3")),
-                                &format!("--{c}"),
-                                color_mode,
-                            )
-                        })
-                        .collect();
-                    out.push_str(&format!("{indent}{label} {}\n", confs.join(", ")));
-                }
-                if let Some(allowed) = &flag.allowed_values {
-                    append_allowed_values(
-                        &mut out,
-                        allowed,
-                        flag.allowed_values_style,
-                        flag_col_width + 2,
-                        color_mode,
-                    );
-                }
+        if mode == HelpMode::Full
+            && let Some(flag) = flag_opt
+        {
+            let indent = " ".repeat(flag_col_width + 2);
+            if let Some(default) = &flag.default_value {
+                let label = styled(Style::new().faint(true), "Default:", color_mode);
+                let val = styled(
+                    Style::new().foreground(Color::from("3")),
+                    &default.display_string(),
+                    color_mode,
+                );
+                out.push_str(&format!("{indent}{label} {val}\n"));
+            }
+            if let Some(env_var) = flag.resolved_env_var(&root.env_prefix) {
+                let label = styled(Style::new().faint(true), "Env:", color_mode);
+                let val = styled(
+                    Style::new().foreground(Color::from("3")),
+                    &env_var,
+                    color_mode,
+                );
+                out.push_str(&format!("{indent}{label} {val}\n"));
+            }
+            if !flag.requires.is_empty() {
+                let label = styled(Style::new().faint(true), "Requires:", color_mode);
+                let reqs: Vec<String> = flag
+                    .requires
+                    .iter()
+                    .map(|r| {
+                        styled(
+                            Style::new().foreground(Color::from("3")),
+                            &format!("--{r}"),
+                            color_mode,
+                        )
+                    })
+                    .collect();
+                out.push_str(&format!("{indent}{label} {}\n", reqs.join(", ")));
+            }
+            if !flag.conflicts_with.is_empty() {
+                let label = styled(Style::new().faint(true), "Conflicts:", color_mode);
+                let confs: Vec<String> = flag
+                    .conflicts_with
+                    .iter()
+                    .map(|c| {
+                        styled(
+                            Style::new().foreground(Color::from("3")),
+                            &format!("--{c}"),
+                            color_mode,
+                        )
+                    })
+                    .collect();
+                out.push_str(&format!("{indent}{label} {}\n", confs.join(", ")));
+            }
+            if let Some(allowed) = &flag.allowed_values {
+                append_allowed_values(
+                    &mut out,
+                    allowed,
+                    flag.allowed_values_style,
+                    flag_col_width + 2,
+                    color_mode,
+                );
             }
         }
     }

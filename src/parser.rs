@@ -90,20 +90,20 @@ pub fn parse_os(
                 };
 
                 // Support `--no-<flag>` for negatable boolean flags.
-                if let Some(positive_name) = raw_name.strip_prefix("no-") {
-                    if let Some(flag) = find_flag_in_chain(&chain, positive_name) {
-                        if flag.negatable && flag.value_type == FlagType::Bool {
-                            if let Some(val) = attached_value {
-                                return Err(VivaceError::UnexpectedValueForBool {
-                                    flag: raw_name.to_string(),
-                                    value: val,
-                                });
-                            }
-                            ctx.flags.insert(flag.name.clone(), FlagValue::Bool(false));
-                            ctx.provided_flags.insert(flag.name.clone());
-                            continue;
-                        }
+                if let Some(positive_name) = raw_name.strip_prefix("no-")
+                    && let Some(flag) = find_flag_in_chain(&chain, positive_name)
+                    && flag.negatable
+                    && flag.value_type == FlagType::Bool
+                {
+                    if let Some(val) = attached_value {
+                        return Err(VivaceError::UnexpectedValueForBool {
+                            flag: raw_name.to_string(),
+                            value: val,
+                        });
                     }
+                    ctx.flags.insert(flag.name.clone(), FlagValue::Bool(false));
+                    ctx.provided_flags.insert(flag.name.clone());
+                    continue;
                 }
 
                 let Some(flag) = find_flag_in_chain(&chain, raw_name) else {
@@ -268,16 +268,13 @@ pub fn parse_os(
     // Apply environment fallbacks and default values for all visible flags in the chain.
     let all_flags = visible_flags(&chain);
     for flag in &all_flags {
-        if !ctx.flags.contains_key(&flag.name) {
-            if let Some(env_map) = environment {
-                if let Some(var_name) = flag.resolved_env_var(&root.env_prefix) {
-                    if let Some(env_val) = env_map.get(&var_name) {
-                        if !env_val.is_empty() {
-                            parse_and_store_value(flag, env_val, None, &mut ctx)?;
-                        }
-                    }
-                }
-            }
+        if !ctx.flags.contains_key(&flag.name)
+            && let Some(env_map) = environment
+            && let Some(var_name) = flag.resolved_env_var(&root.env_prefix)
+            && let Some(env_val) = env_map.get(&var_name)
+            && !env_val.is_empty()
+        {
+            parse_and_store_value(flag, env_val, None, &mut ctx)?;
         }
         if !ctx.flags.contains_key(&flag.name) {
             if flag.value_type == FlagType::Count {
@@ -357,13 +354,13 @@ pub fn parse_os(
     } else {
         Some(target.positionals.len())
     });
-    if let Some(max) = max_pos {
-        if ctx.positionals.len() > max {
-            return Err(VivaceError::TooManyPositionals {
-                max,
-                got: ctx.positionals.len(),
-            });
-        }
+    if let Some(max) = max_pos
+        && ctx.positionals.len() > max
+    {
+        return Err(VivaceError::TooManyPositionals {
+            max,
+            got: ctx.positionals.len(),
+        });
     }
 
     for (idx, val) in ctx.positionals.iter().enumerate() {
@@ -372,23 +369,23 @@ pub fn parse_os(
             .get(idx)
             .or_else(|| target.positionals.last().filter(|p| p.variadic));
         if let Some(spec) = pos_spec {
-            if let Some(allowed) = &spec.allowed_values {
-                if !allowed.iter().any(|a| a == val) {
-                    return Err(VivaceError::InvalidAllowedValue {
-                        target: format!("<{}>", spec.name),
-                        value: val.clone(),
-                        allowed: allowed.clone(),
-                    });
-                }
+            if let Some(allowed) = &spec.allowed_values
+                && !allowed.iter().any(|a| a == val)
+            {
+                return Err(VivaceError::InvalidAllowedValue {
+                    target: format!("<{}>", spec.name),
+                    value: val.clone(),
+                    allowed: allowed.clone(),
+                });
             }
-            if let Some(validator) = &spec.validator {
-                if let Err(reason) = validator(val) {
-                    return Err(VivaceError::ValidationFailed {
-                        target: format!("<{}>", spec.name),
-                        value: val.clone(),
-                        reason,
-                    });
-                }
+            if let Some(validator) = &spec.validator
+                && let Err(reason) = validator(val)
+            {
+                return Err(VivaceError::ValidationFailed {
+                    target: format!("<{}>", spec.name),
+                    value: val.clone(),
+                    reason,
+                });
             }
         }
     }
@@ -458,19 +455,19 @@ pub fn diagnose_error(root: &Command, argv: &[String], error: &VivaceError) -> D
             Some(parts.join(" "))
         }
         VivaceError::InvalidEnumValue { flag, value } => {
-            if let Some(f) = find_flag_in_chain(&chain, flag) {
-                if let Some(allowed) = &f.allowed_values {
-                    let mut parts = Vec::new();
-                    if let Some(closest) = suggest::closest(value, allowed) {
-                        parts.push(format!("did you mean '{closest}'?"));
-                    }
-                    parts.push(format!("allowed values: {}", allowed.join(", ")));
-                    return Diagnostic {
-                        message,
-                        usage,
-                        hint: Some(parts.join(" ")),
-                    };
+            if let Some(f) = find_flag_in_chain(&chain, flag)
+                && let Some(allowed) = &f.allowed_values
+            {
+                let mut parts = Vec::new();
+                if let Some(closest) = suggest::closest(value, allowed) {
+                    parts.push(format!("did you mean '{closest}'?"));
                 }
+                parts.push(format!("allowed values: {}", allowed.join(", ")));
+                return Diagnostic {
+                    message,
+                    usage,
+                    hint: Some(parts.join(" ")),
+                };
             }
             Some(format!("run '{cmd_path} --help' for valid values."))
         }
@@ -607,14 +604,14 @@ fn parse_and_store_value(
     os_value: Option<OsString>,
     ctx: &mut ParseContext,
 ) -> Result<(), VivaceError> {
-    if let Some(validator) = &flag.validator {
-        if let Err(reason) = validator(raw) {
-            return Err(VivaceError::ValidationFailed {
-                target: format!("--{}", flag.name),
-                value: raw.to_string(),
-                reason,
-            });
-        }
+    if let Some(validator) = &flag.validator
+        && let Err(reason) = validator(raw)
+    {
+        return Err(VivaceError::ValidationFailed {
+            target: format!("--{}", flag.name),
+            value: raw.to_string(),
+            reason,
+        });
     }
 
     match flag.value_type {
@@ -640,14 +637,14 @@ fn parse_and_store_value(
                 .insert(flag.name.clone(), FlagValue::Count(parsed));
         }
         FlagType::String => {
-            if let Some(allowed) = &flag.allowed_values {
-                if !allowed.iter().any(|a| a == raw) {
-                    return Err(VivaceError::InvalidAllowedValue {
-                        target: format!("--{}", flag.name),
-                        value: raw.to_string(),
-                        allowed: allowed.clone(),
-                    });
-                }
+            if let Some(allowed) = &flag.allowed_values
+                && !allowed.iter().any(|a| a == raw)
+            {
+                return Err(VivaceError::InvalidAllowedValue {
+                    target: format!("--{}", flag.name),
+                    value: raw.to_string(),
+                    allowed: allowed.clone(),
+                });
             }
             ctx.flags
                 .insert(flag.name.clone(), FlagValue::String(raw.to_string()));
@@ -656,13 +653,13 @@ fn parse_and_store_value(
             }
         }
         FlagType::EnumValue => {
-            if let Some(allowed) = &flag.allowed_values {
-                if !allowed.iter().any(|a| a == raw) {
-                    return Err(VivaceError::InvalidEnumValue {
-                        flag: flag.name.clone(),
-                        value: raw.to_string(),
-                    });
-                }
+            if let Some(allowed) = &flag.allowed_values
+                && !allowed.iter().any(|a| a == raw)
+            {
+                return Err(VivaceError::InvalidEnumValue {
+                    flag: flag.name.clone(),
+                    value: raw.to_string(),
+                });
             }
             ctx.flags
                 .insert(flag.name.clone(), FlagValue::EnumValue(raw.to_string()));
@@ -683,14 +680,14 @@ fn parse_and_store_value(
                 .insert(flag.name.clone(), FlagValue::Float(parsed));
         }
         FlagType::StringList => {
-            if let Some(allowed) = &flag.allowed_values {
-                if !allowed.iter().any(|a| a == raw) {
-                    return Err(VivaceError::InvalidAllowedValue {
-                        target: format!("--{}", flag.name),
-                        value: raw.to_string(),
-                        allowed: allowed.clone(),
-                    });
-                }
+            if let Some(allowed) = &flag.allowed_values
+                && !allowed.iter().any(|a| a == raw)
+            {
+                return Err(VivaceError::InvalidAllowedValue {
+                    target: format!("--{}", flag.name),
+                    value: raw.to_string(),
+                    allowed: allowed.clone(),
+                });
             }
             match ctx.flags.get_mut(&flag.name) {
                 Some(FlagValue::StringList(list)) => list.push(raw.to_string()),
@@ -720,22 +717,22 @@ fn parse_and_store_value(
                     key: k.to_string(),
                 });
             }
-            if let Some(allowed_keys) = &flag.allowed_keys {
-                if !allowed_keys.iter().any(|ak| ak == k) {
-                    return Err(VivaceError::InvalidAllowedKey {
-                        flag: flag.name.clone(),
-                        key: k.to_string(),
-                    });
-                }
+            if let Some(allowed_keys) = &flag.allowed_keys
+                && !allowed_keys.iter().any(|ak| ak == k)
+            {
+                return Err(VivaceError::InvalidAllowedKey {
+                    flag: flag.name.clone(),
+                    key: k.to_string(),
+                });
             }
-            if let Some(allowed_vals) = &flag.allowed_values {
-                if !allowed_vals.iter().any(|av| av == v) {
-                    return Err(VivaceError::InvalidAllowedValue {
-                        target: format!("--{} ({k})", flag.name),
-                        value: v.to_string(),
-                        allowed: allowed_vals.clone(),
-                    });
-                }
+            if let Some(allowed_vals) = &flag.allowed_values
+                && !allowed_vals.iter().any(|av| av == v)
+            {
+                return Err(VivaceError::InvalidAllowedValue {
+                    target: format!("--{} ({k})", flag.name),
+                    value: v.to_string(),
+                    allowed: allowed_vals.clone(),
+                });
             }
             let pair = KeyValuePair::new(k, v);
             match ctx.flags.get_mut(&flag.name) {
