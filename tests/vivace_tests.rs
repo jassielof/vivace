@@ -355,3 +355,28 @@ fn diagnostics_include_contextual_usage_and_allowed_value_suggestions() {
     assert!(hint.contains("did you mean 'staging'?"));
     assert!(hint.contains("allowed values: dev, staging, prod"));
 }
+
+#[test]
+fn shell_detection_matches_names_and_ignores_windows_psmodulepath() {
+    use vivace::shell_detect::{detect_from_env, match_shell_name};
+
+    assert_eq!(match_shell_name("nu.exe"), Some(Shell::Nushell));
+    assert_eq!(match_shell_name("/usr/bin/nu"), Some(Shell::Nushell));
+    assert_eq!(match_shell_name("pwsh.exe"), Some(Shell::PowerShell));
+    assert_eq!(match_shell_name("powershell.exe"), Some(Shell::PowerShell));
+    assert_eq!(match_shell_name("-zsh"), Some(Shell::Zsh));
+    assert_eq!(match_shell_name("/bin/bash"), Some(Shell::Bash));
+    assert_eq!(match_shell_name("fish"), Some(Shell::Fish));
+    assert_eq!(match_shell_name("cargo.exe"), None);
+
+    // Windows always sets PSModulePath globally; it must not force PowerShell detection.
+    let mut env = HashMap::new();
+    env.insert(
+        "PSModulePath".to_string(),
+        "C:\\Program Files\\WindowsPowerShell\\Modules".to_string(),
+    );
+    assert_eq!(detect_from_env(&env), None);
+
+    env.insert("NU_VERSION".to_string(), "0.100.0".to_string());
+    assert_eq!(detect_from_env(&env), Some(Shell::Nushell));
+}

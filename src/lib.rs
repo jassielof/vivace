@@ -10,6 +10,7 @@ pub mod error;
 pub mod help;
 pub mod markup;
 pub mod parser;
+pub mod shell_detect;
 pub mod suggest;
 pub mod tokenizer;
 

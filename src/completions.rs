@@ -24,25 +24,7 @@ impl Shell {
     }
 
     pub fn detect() -> Option<Self> {
-        if let Ok(shell) = std::env::var("SHELL") {
-            let lower = shell.to_ascii_lowercase();
-            if lower.contains("zsh") {
-                return Some(Self::Zsh);
-            }
-            if lower.contains("fish") {
-                return Some(Self::Fish);
-            }
-            if lower.contains("bash") {
-                return Some(Self::Bash);
-            }
-            if lower.contains("nu") {
-                return Some(Self::Nushell);
-            }
-        }
-        if std::env::var("PSModulePath").is_ok() {
-            return Some(Self::PowerShell);
-        }
-        None
+        crate::shell_detect::detect_shell()
     }
 }
 
