@@ -16,10 +16,10 @@ pub mod tokenizer;
 pub use app::{App, AppOptions, AuthorSource};
 pub use command::{
     AllowedValuesStyle, CliExample, Command, CommandGroup, DefaultValue, EnvSource, Flag, FlagType,
-    Hooks, KeyValuePair, Positional,
+    Hooks, KeyValuePair, Positional, ValidatorFn, ValueHint,
 };
 pub use completions::Shell;
-pub use context::{FlagValue, ParseContext};
+pub use context::{FlagValue, FromContext, ParseContext};
 pub use error::VivaceError;
 pub use help::HelpMode;
 pub use lipgloss;

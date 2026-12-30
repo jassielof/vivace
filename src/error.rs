@@ -9,18 +9,64 @@ pub enum VivaceError {
     MissingFlagValue(String),
     MissingRequiredFlag(String),
     MissingRequiredPositional(String),
-    TooManyPositionals { max: usize, got: usize },
-    InvalidInt { flag: String, value: String },
-    InvalidFloat { flag: String, value: String },
-    InvalidBool { flag: String, value: String },
-    InvalidEnumValue { flag: String, value: String },
-    KeyValueMissingEquals { flag: String, value: String },
-    KeyValueEmptyKey { flag: String },
-    KeyValueEmptyValue { flag: String, key: String },
-    InvalidAllowedKey { flag: String, key: String },
-    InvalidAllowedValue { target: String, value: String },
-    UnexpectedValueForBool { flag: String, value: String },
+    TooManyPositionals {
+        max: usize,
+        got: usize,
+    },
+    InvalidInt {
+        flag: String,
+        value: String,
+    },
+    InvalidFloat {
+        flag: String,
+        value: String,
+    },
+    InvalidBool {
+        flag: String,
+        value: String,
+    },
+    InvalidEnumValue {
+        flag: String,
+        value: String,
+    },
+    KeyValueMissingEquals {
+        flag: String,
+        value: String,
+    },
+    KeyValueEmptyKey {
+        flag: String,
+    },
+    KeyValueEmptyValue {
+        flag: String,
+        key: String,
+    },
+    InvalidAllowedKey {
+        flag: String,
+        key: String,
+    },
+    InvalidAllowedValue {
+        target: String,
+        value: String,
+        allowed: Vec<String>,
+    },
+    UnexpectedValueForBool {
+        flag: String,
+        value: String,
+    },
     MutuallyExclusiveFlags(Vec<String>),
+    MissingDependentFlag {
+        flag: String,
+        requires: String,
+    },
+    ConflictingFlags {
+        flag: String,
+        conflicts_with: String,
+    },
+    ValidationFailed {
+        target: String,
+        value: String,
+        reason: String,
+    },
 
     // Configuration & runtime errors
     DuplicateFlag(String),
@@ -55,6 +101,9 @@ impl VivaceError {
                 | Self::InvalidAllowedValue { .. }
                 | Self::UnexpectedValueForBool { .. }
                 | Self::MutuallyExclusiveFlags(_)
+                | Self::MissingDependentFlag { .. }
+                | Self::ConflictingFlags { .. }
+                | Self::ValidationFailed { .. }
         )
     }
 }
@@ -96,7 +145,7 @@ impl fmt::Display for VivaceError {
             Self::InvalidAllowedKey { flag, key } => {
                 write!(f, "unsupported key '{key}' for flag --{flag}")
             }
-            Self::InvalidAllowedValue { target, value } => {
+            Self::InvalidAllowedValue { target, value, .. } => {
                 write!(f, "invalid value '{value}' for {target}")
             }
             Self::UnexpectedValueForBool { flag, value } => {
@@ -109,6 +158,22 @@ impl fmt::Display for VivaceError {
                     "mutually exclusive flags used together: {}",
                     names.join(", ")
                 )
+            }
+            Self::MissingDependentFlag { flag, requires } => {
+                write!(f, "flag --{flag} requires --{requires} to also be provided")
+            }
+            Self::ConflictingFlags {
+                flag,
+                conflicts_with,
+            } => {
+                write!(f, "flag --{flag} cannot be used with --{conflicts_with}")
+            }
+            Self::ValidationFailed {
+                target,
+                value,
+                reason,
+            } => {
+                write!(f, "invalid value '{value}' for {target}: {reason}")
             }
             Self::DuplicateFlag(name) => write!(f, "duplicate flag: --{name}"),
             Self::DuplicateShortFlag(ch) => write!(f, "duplicate short flag: -{ch}"),

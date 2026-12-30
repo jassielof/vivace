@@ -1,44 +1,72 @@
 use std::collections::HashMap;
+use std::ffi::OsString;
 
 use crate::command::{Command, DefaultValue, Flag, FlagType, KeyValuePair};
 use crate::context::{FlagValue, ParseContext};
 use crate::error::VivaceError;
+use crate::help;
 use crate::suggest;
 use crate::tokenizer::{TokenKind, Tokenizer};
 
-/// Diagnostic produced for a parse error, with an optional user-facing hint.
+/// Diagnostic produced for a parse error, with contextual usage and an actionable hint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub message: String,
+    pub usage: Option<String>,
     pub hint: Option<String>,
 }
 
-/// Parses `argv` (excluding argv[0]) against `root` and an optional environment map.
+/// Parses UTF-8 `argv` (excluding argv[0]) against `root` and an optional environment map.
 pub fn parse(
     root: &Command,
     argv: &[String],
     environment: Option<&HashMap<String, String>>,
 ) -> Result<ParseContext, VivaceError> {
+    let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+    parse_os(root, &os_argv, environment)
+}
+
+/// Parses OS-native `argv` (preserving non-UTF-8 paths) against `root`.
+pub fn parse_os(
+    root: &Command,
+    argv: &[OsString],
+    environment: Option<&HashMap<String, String>>,
+) -> Result<ParseContext, VivaceError> {
     root.validate()?;
 
-    let mut tokenizer = Tokenizer::new(argv.to_vec());
+    let utf8_argv: Vec<String> = argv
+        .iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect();
+    let mut tokenizer = Tokenizer::new(utf8_argv);
     let mut chain: Vec<&Command> = vec![root];
     let mut command_path = vec![root.name.clone()];
     let mut ctx = ParseContext::new(command_path.clone());
 
     let mut help_command_mode = false;
+    let mut os_cursor = 0usize;
 
     while let Some(token) = tokenizer.next_token() {
+        let raw_os = argv
+            .get(os_cursor)
+            .cloned()
+            .unwrap_or_else(|| OsString::from(&token.raw));
+        os_cursor += 1;
+
         match token.kind {
             TokenKind::Terminator => {
-                for raw in tokenizer.remaining() {
+                for (offset, raw) in tokenizer.remaining().iter().enumerate() {
                     ctx.positionals.push(raw.clone());
                     ctx.raw_positionals_after_terminator.push(raw.clone());
+                    let os_val = argv
+                        .get(os_cursor + offset)
+                        .cloned()
+                        .unwrap_or_else(|| OsString::from(raw));
+                    ctx.os_positionals.push(os_val);
                 }
                 break;
             }
             TokenKind::LongFlag => {
-                let current = *chain.last().unwrap();
                 let flag_body = &token.raw[2..];
 
                 if flag_body == "help" {
@@ -79,12 +107,19 @@ pub fn parse(
                 }
 
                 let Some(flag) = find_flag_in_chain(&chain, raw_name) else {
-                    // Check if user passed a flag belonging to the current command vs unknown.
-                    let _ = current;
                     return Err(VivaceError::UnknownFlag(token.raw));
                 };
 
-                apply_flag_token(flag, attached_value, &mut tokenizer, &mut ctx)?;
+                let consumed = apply_flag_token(
+                    flag,
+                    attached_value,
+                    argv.get(os_cursor).cloned(),
+                    &mut tokenizer,
+                    &mut ctx,
+                )?;
+                if consumed {
+                    os_cursor += 1;
+                }
             }
             TokenKind::ShortFlag => {
                 let chars_str = &token.raw[1..];
@@ -94,6 +129,7 @@ pub fn parse(
                     let first_char = chars_str.chars().next().unwrap();
                     if find_short_flag_in_chain(&chain, first_char).is_none() {
                         ctx.positionals.push(token.raw);
+                        ctx.os_positionals.push(raw_os);
                         continue;
                     }
                 }
@@ -113,7 +149,6 @@ pub fn parse(
                     return Ok(ctx);
                 }
 
-                // Check `-f=value`
                 let chars: Vec<char> = chars_str.chars().collect();
                 let mut i = 0;
                 while i < chars.len() {
@@ -138,6 +173,16 @@ pub fn parse(
                         ctx.flags.insert(flag.name.clone(), FlagValue::Bool(true));
                         ctx.provided_flags.insert(flag.name.clone());
                         i += 1;
+                    } else if flag.value_type == FlagType::Count {
+                        if i + 1 < chars.len() && chars[i + 1] == '=' {
+                            let val: String = chars[i + 2..].iter().collect();
+                            return Err(VivaceError::UnexpectedValueForBool {
+                                flag: flag.name.clone(),
+                                value: val,
+                            });
+                        }
+                        increment_count(&flag.name, &mut ctx);
+                        i += 1;
                     } else {
                         let attached = if i + 1 < chars.len() {
                             if chars[i + 1] == '=' {
@@ -148,7 +193,16 @@ pub fn parse(
                         } else {
                             None
                         };
-                        apply_flag_token(flag, attached, &mut tokenizer, &mut ctx)?;
+                        let consumed = apply_flag_token(
+                            flag,
+                            attached,
+                            argv.get(os_cursor).cloned(),
+                            &mut tokenizer,
+                            &mut ctx,
+                        )?;
+                        if consumed {
+                            os_cursor += 1;
+                        }
                         break;
                     }
                 }
@@ -156,7 +210,6 @@ pub fn parse(
             TokenKind::Positional => {
                 let current = *chain.last().unwrap();
 
-                // Built-in `help [subcommand...]` dispatch.
                 if !help_command_mode
                     && ctx.positionals.is_empty()
                     && token.raw == "help"
@@ -176,7 +229,6 @@ pub fn parse(
                     return Err(VivaceError::UnknownCommand(token.raw));
                 }
 
-                // Subcommand dispatch when no positionals have been consumed on the current command yet.
                 if ctx.positionals.is_empty() {
                     if let Some(sub) = current.find_subcommand(&token.raw) {
                         chain.push(sub);
@@ -184,13 +236,13 @@ pub fn parse(
                         continue;
                     }
 
-                    // If this command expects subcommands and has no declared positionals, report unknown command.
                     if !current.subcommands.is_empty() && current.positionals.is_empty() {
                         return Err(VivaceError::UnknownCommand(token.raw));
                     }
                 }
 
                 ctx.positionals.push(token.raw);
+                ctx.os_positionals.push(raw_os);
             }
         }
     }
@@ -204,7 +256,6 @@ pub fn parse(
 
     let target = *chain.last().unwrap();
 
-    // If the matched subcommand requested help on empty args and received no positionals or flags.
     if target.help_on_empty_args
         && chain.len() > 1
         && ctx.positionals.is_empty()
@@ -222,14 +273,16 @@ pub fn parse(
                 if let Some(var_name) = flag.resolved_env_var(&root.env_prefix) {
                     if let Some(env_val) = env_map.get(&var_name) {
                         if !env_val.is_empty() {
-                            parse_and_store_value(flag, env_val, &mut ctx)?;
+                            parse_and_store_value(flag, env_val, None, &mut ctx)?;
                         }
                     }
                 }
             }
         }
         if !ctx.flags.contains_key(&flag.name) {
-            if let Some(default) = &flag.default_value {
+            if flag.value_type == FlagType::Count {
+                ctx.flags.insert(flag.name.clone(), FlagValue::Count(0));
+            } else if let Some(default) = &flag.default_value {
                 let val = match default {
                     DefaultValue::Bool(b) => FlagValue::Bool(*b),
                     DefaultValue::String(s) => FlagValue::String(s.clone()),
@@ -250,7 +303,29 @@ pub fn parse(
         }
     }
 
-    // Validate mutually exclusive flag groups (only explicitly provided flags conflict).
+    // Validate flag-level `requires` and `conflicts_with`.
+    for flag in &all_flags {
+        if ctx.provided_flags.contains(&flag.name) {
+            for req in &flag.requires {
+                if !ctx.provided_flags.contains(req) && !ctx.flags.contains_key(req) {
+                    return Err(VivaceError::MissingDependentFlag {
+                        flag: flag.name.clone(),
+                        requires: req.clone(),
+                    });
+                }
+            }
+            for conflict in &flag.conflicts_with {
+                if ctx.provided_flags.contains(conflict) {
+                    return Err(VivaceError::ConflictingFlags {
+                        flag: flag.name.clone(),
+                        conflicts_with: conflict.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    // Validate command-level mutually exclusive flag groups.
     for cmd in &chain {
         for group in &cmd.mutually_exclusive {
             let present: Vec<String> = group
@@ -264,7 +339,7 @@ pub fn parse(
         }
     }
 
-    // Validate positionals (required count, bounds, allowed values).
+    // Validate positionals (required count, bounds, allowed values, custom validators).
     let required_count = target.positionals.iter().filter(|p| p.required).count();
     let min_pos = target.min_positionals.unwrap_or(required_count);
     if ctx.positionals.len() < min_pos {
@@ -302,6 +377,16 @@ pub fn parse(
                     return Err(VivaceError::InvalidAllowedValue {
                         target: format!("<{}>", spec.name),
                         value: val.clone(),
+                        allowed: allowed.clone(),
+                    });
+                }
+            }
+            if let Some(validator) = &spec.validator {
+                if let Err(reason) = validator(val) {
+                    return Err(VivaceError::ValidationFailed {
+                        target: format!("<{}>", spec.name),
+                        value: val.clone(),
+                        reason,
                     });
                 }
             }
@@ -311,20 +396,29 @@ pub fn parse(
     Ok(ctx)
 }
 
-/// Produces a user-friendly diagnostic message and optional suggestion hint for a parse error.
+/// Produces a rich, HCI-focused diagnostic with contextual usage and actionable hints.
 pub fn diagnose_error(root: &Command, argv: &[String], error: &VivaceError) -> Diagnostic {
     let message = error.to_string();
+    let mut chain = vec![root];
     let mut current = root;
     for arg in argv {
         if arg.starts_with('-') {
             continue;
         }
         if let Some(sub) = current.find_subcommand(arg) {
+            chain.push(sub);
             current = sub;
         } else {
             break;
         }
     }
+
+    let usage = Some(help::format_usage(&chain));
+    let cmd_path = chain
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
 
     let hint = match error {
         VivaceError::UnknownCommand(bad) => {
@@ -334,22 +428,72 @@ pub fn diagnose_error(root: &Command, argv: &[String], error: &VivaceError) -> D
                 .filter(|s| !s.is_hidden)
                 .map(|s| s.name.clone())
                 .collect();
-            suggest::closest(bad, &candidates).map(|s| format!("did you mean '{s}'?"))
+            suggest::closest(bad, &candidates)
+                .map(|s| format!("did you mean '{s}'?"))
+                .or_else(|| {
+                    Some(format!(
+                        "run '{cmd_path} --help' to see available commands."
+                    ))
+                })
         }
         VivaceError::UnknownFlag(bad) => {
             let stripped = bad.trim_start_matches('-');
-            let candidates: Vec<String> = current
-                .flags
-                .iter()
+            let candidates: Vec<String> = visible_flags(&chain)
+                .into_iter()
                 .filter(|f| !f.is_hidden)
                 .map(|f| f.name.clone())
                 .collect();
-            suggest::closest(stripped, &candidates).map(|s| format!("did you mean '--{s}'?"))
+            suggest::closest(stripped, &candidates)
+                .map(|s| format!("did you mean '--{s}'?"))
+                .or_else(|| Some(format!("run '{cmd_path} --help' to see available options.")))
         }
-        _ => Some(format!("run '{} --help' for usage.", root.name)),
+        VivaceError::InvalidAllowedValue { value, allowed, .. } => {
+            let mut parts = Vec::new();
+            if let Some(closest) = suggest::closest(value, allowed) {
+                parts.push(format!("did you mean '{closest}'?"));
+            }
+            if !allowed.is_empty() {
+                parts.push(format!("allowed values: {}", allowed.join(", ")));
+            }
+            Some(parts.join(" "))
+        }
+        VivaceError::InvalidEnumValue { flag, value } => {
+            if let Some(f) = find_flag_in_chain(&chain, flag) {
+                if let Some(allowed) = &f.allowed_values {
+                    let mut parts = Vec::new();
+                    if let Some(closest) = suggest::closest(value, allowed) {
+                        parts.push(format!("did you mean '{closest}'?"));
+                    }
+                    parts.push(format!("allowed values: {}", allowed.join(", ")));
+                    return Diagnostic {
+                        message,
+                        usage,
+                        hint: Some(parts.join(" ")),
+                    };
+                }
+            }
+            Some(format!("run '{cmd_path} --help' for valid values."))
+        }
+        VivaceError::MissingDependentFlag { requires, .. } => {
+            Some(format!("pass --{requires} alongside this option."))
+        }
+        _ => Some(format!("run '{cmd_path} --help' for more information.")),
     };
 
-    Diagnostic { message, hint }
+    Diagnostic {
+        message,
+        usage,
+        hint,
+    }
+}
+
+fn increment_count(name: &str, ctx: &mut ParseContext) {
+    let next = match ctx.flags.get(name) {
+        Some(FlagValue::Count(n)) => n.saturating_add(1),
+        _ => 1,
+    };
+    ctx.flags.insert(name.to_string(), FlagValue::Count(next));
+    ctx.provided_flags.insert(name.to_string());
 }
 
 fn has_version_info(root: &Command) -> bool {
@@ -367,7 +511,7 @@ fn is_negative_number(raw: &str) -> bool {
             .is_some_and(|c| c.is_ascii_digit() || c == '.')
 }
 
-fn visible_flags<'a>(chain: &[&'a Command]) -> Vec<&'a Flag> {
+pub(crate) fn visible_flags<'a>(chain: &[&'a Command]) -> Vec<&'a Flag> {
     let mut out = Vec::new();
     let last_idx = chain.len().saturating_sub(1);
     for (idx, cmd) in chain.iter().enumerate() {
@@ -380,7 +524,7 @@ fn visible_flags<'a>(chain: &[&'a Command]) -> Vec<&'a Flag> {
     out
 }
 
-fn find_flag_in_chain<'a>(chain: &[&'a Command], name: &str) -> Option<&'a Flag> {
+pub(crate) fn find_flag_in_chain<'a>(chain: &[&'a Command], name: &str) -> Option<&'a Flag> {
     let last_idx = chain.len().saturating_sub(1);
     for (idx, cmd) in chain.iter().enumerate().rev() {
         if let Some(flag) = cmd
@@ -394,7 +538,7 @@ fn find_flag_in_chain<'a>(chain: &[&'a Command], name: &str) -> Option<&'a Flag>
     None
 }
 
-fn find_short_flag_in_chain<'a>(chain: &[&'a Command], ch: char) -> Option<&'a Flag> {
+pub(crate) fn find_short_flag_in_chain<'a>(chain: &[&'a Command], ch: char) -> Option<&'a Flag> {
     let last_idx = chain.len().saturating_sub(1);
     for (idx, cmd) in chain.iter().enumerate().rev() {
         if let Some(flag) = cmd
@@ -408,12 +552,14 @@ fn find_short_flag_in_chain<'a>(chain: &[&'a Command], ch: char) -> Option<&'a F
     None
 }
 
+/// Returns `true` if a separate argv token was consumed for the flag's value.
 fn apply_flag_token(
     flag: &Flag,
     attached_value: Option<String>,
+    next_os: Option<OsString>,
     tokenizer: &mut Tokenizer,
     ctx: &mut ParseContext,
-) -> Result<(), VivaceError> {
+) -> Result<bool, VivaceError> {
     if flag.value_type == FlagType::Bool {
         if let Some(val) = attached_value {
             return Err(VivaceError::UnexpectedValueForBool {
@@ -423,26 +569,54 @@ fn apply_flag_token(
         }
         ctx.flags.insert(flag.name.clone(), FlagValue::Bool(true));
         ctx.provided_flags.insert(flag.name.clone());
-        return Ok(());
+        return Ok(false);
     }
 
-    let raw_value = match attached_value {
-        Some(v) => v,
-        None => tokenizer
-            .next_raw()
-            .ok_or_else(|| VivaceError::MissingFlagValue(format!("--{}", flag.name)))?,
+    if flag.value_type == FlagType::Count {
+        if let Some(val) = attached_value {
+            return Err(VivaceError::UnexpectedValueForBool {
+                flag: flag.name.clone(),
+                value: val,
+            });
+        }
+        increment_count(&flag.name, ctx);
+        return Ok(false);
+    }
+
+    let (raw_value, os_value, consumed_next) = match attached_value {
+        Some(v) => {
+            let os = OsString::from(&v);
+            (v, Some(os), false)
+        }
+        None => {
+            let v = tokenizer
+                .next_raw()
+                .ok_or_else(|| VivaceError::MissingFlagValue(format!("--{}", flag.name)))?;
+            (v, next_os, true)
+        }
     };
 
-    parse_and_store_value(flag, &raw_value, ctx)?;
+    parse_and_store_value(flag, &raw_value, os_value, ctx)?;
     ctx.provided_flags.insert(flag.name.clone());
-    Ok(())
+    Ok(consumed_next)
 }
 
 fn parse_and_store_value(
     flag: &Flag,
     raw: &str,
+    os_value: Option<OsString>,
     ctx: &mut ParseContext,
 ) -> Result<(), VivaceError> {
+    if let Some(validator) = &flag.validator {
+        if let Err(reason) = validator(raw) {
+            return Err(VivaceError::ValidationFailed {
+                target: format!("--{}", flag.name),
+                value: raw.to_string(),
+                reason,
+            });
+        }
+    }
+
     match flag.value_type {
         FlagType::Bool => {
             let parsed = match raw.to_ascii_lowercase().as_str() {
@@ -457,17 +631,29 @@ fn parse_and_store_value(
             };
             ctx.flags.insert(flag.name.clone(), FlagValue::Bool(parsed));
         }
+        FlagType::Count => {
+            let parsed = raw.parse::<u8>().map_err(|_| VivaceError::InvalidInt {
+                flag: flag.name.clone(),
+                value: raw.to_string(),
+            })?;
+            ctx.flags
+                .insert(flag.name.clone(), FlagValue::Count(parsed));
+        }
         FlagType::String => {
             if let Some(allowed) = &flag.allowed_values {
                 if !allowed.iter().any(|a| a == raw) {
                     return Err(VivaceError::InvalidAllowedValue {
                         target: format!("--{}", flag.name),
                         value: raw.to_string(),
+                        allowed: allowed.clone(),
                     });
                 }
             }
             ctx.flags
                 .insert(flag.name.clone(), FlagValue::String(raw.to_string()));
+            if let Some(os) = os_value {
+                ctx.os_flags.insert(flag.name.clone(), os);
+            }
         }
         FlagType::EnumValue => {
             if let Some(allowed) = &flag.allowed_values {
@@ -502,6 +688,7 @@ fn parse_and_store_value(
                     return Err(VivaceError::InvalidAllowedValue {
                         target: format!("--{}", flag.name),
                         value: raw.to_string(),
+                        allowed: allowed.clone(),
                     });
                 }
             }
@@ -546,6 +733,7 @@ fn parse_and_store_value(
                     return Err(VivaceError::InvalidAllowedValue {
                         target: format!("--{} ({k})", flag.name),
                         value: v.to_string(),
+                        allowed: allowed_vals.clone(),
                     });
                 }
             }

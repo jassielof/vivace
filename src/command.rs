@@ -9,10 +9,28 @@ pub type HookFn = Arc<
     dyn Fn(&ParseContext) -> Result<(), Box<dyn std::error::Error + Send + Sync>> + Send + Sync,
 >;
 
+/// Custom value validation callback returning `Ok(())` or a human-readable error reason.
+pub type ValidatorFn = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+/// Semantic hint for shell completions (files, directories, URLs, etc.).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ValueHint {
+    #[default]
+    Any,
+    FilePath,
+    DirPath,
+    ExecutablePath,
+    CommandName,
+    Url,
+    Email,
+    Hostname,
+}
+
 /// Flag value storage category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FlagType {
     Bool,
+    Count,
     String,
     Int,
     Float,
@@ -106,7 +124,7 @@ pub enum AllowedValuesStyle {
 }
 
 /// Descriptor for a command-line flag.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Flag {
     pub name: String,
     pub short: Option<char>,
@@ -121,11 +139,27 @@ pub struct Flag {
     pub allowed_values: Option<Vec<String>>,
     pub allowed_keys: Option<Vec<String>>,
     pub value_hint: Option<String>,
+    pub value_hint_kind: ValueHint,
     pub key_metavar: Option<String>,
     pub value_metavar: Option<String>,
     pub allowed_values_style: AllowedValuesStyle,
     pub allowed_value_labels: Option<Vec<String>>,
+    pub requires: Vec<String>,
+    pub conflicts_with: Vec<String>,
+    pub validator: Option<ValidatorFn>,
     pub is_hidden: bool,
+}
+
+impl fmt::Debug for Flag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Flag")
+            .field("name", &self.name)
+            .field("short", &self.short)
+            .field("value_type", &self.value_type)
+            .field("required", &self.required)
+            .field("persistent", &self.persistent)
+            .finish()
+    }
 }
 
 impl Flag {
@@ -144,16 +178,25 @@ impl Flag {
             allowed_values: None,
             allowed_keys: None,
             value_hint: None,
+            value_hint_kind: ValueHint::Any,
             key_metavar: None,
             value_metavar: None,
             allowed_values_style: AllowedValuesStyle::Auto,
             allowed_value_labels: None,
+            requires: Vec::new(),
+            conflicts_with: Vec::new(),
+            validator: None,
             is_hidden: false,
         }
     }
 
     pub fn bool(name: impl Into<String>) -> Self {
         Self::with_type(name, FlagType::Bool)
+    }
+
+    /// Creates a repeatable count flag (e.g. `-v`, `-vv`, `-vvv`).
+    pub fn count(name: impl Into<String>) -> Self {
+        Self::with_type(name, FlagType::Count)
     }
 
     pub fn string(name: impl Into<String>) -> Self {
@@ -250,6 +293,29 @@ impl Flag {
         self
     }
 
+    pub fn completion_hint(mut self, hint: ValueHint) -> Self {
+        self.value_hint_kind = hint;
+        self
+    }
+
+    pub fn requires(mut self, flag_name: impl Into<String>) -> Self {
+        self.requires.push(flag_name.into());
+        self
+    }
+
+    pub fn conflicts_with(mut self, flag_name: impl Into<String>) -> Self {
+        self.conflicts_with.push(flag_name.into());
+        self
+    }
+
+    pub fn validator<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&str) -> Result<(), String> + Send + Sync + 'static,
+    {
+        self.validator = Some(Arc::new(f));
+        self
+    }
+
     pub fn allowed_values(mut self, values: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.allowed_values = Some(values.into_iter().map(Into::into).collect());
         self
@@ -290,7 +356,7 @@ impl Flag {
             return hint.clone();
         }
         match self.value_type {
-            FlagType::Bool => String::new(),
+            FlagType::Bool | FlagType::Count => String::new(),
             FlagType::String => "STRING".to_string(),
             FlagType::Int => "INT".to_string(),
             FlagType::Float => "FLOAT".to_string(),
@@ -306,7 +372,7 @@ impl Flag {
 }
 
 /// Descriptor for a positional command-line argument.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Positional {
     pub name: String,
     pub brief: String,
@@ -316,7 +382,19 @@ pub struct Positional {
     pub allowed_values: Option<Vec<String>>,
     pub allowed_values_style: AllowedValuesStyle,
     pub allowed_value_labels: Option<Vec<String>>,
+    pub value_hint_kind: ValueHint,
+    pub validator: Option<ValidatorFn>,
     pub default_hint: String,
+}
+
+impl fmt::Debug for Positional {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Positional")
+            .field("name", &self.name)
+            .field("required", &self.required)
+            .field("variadic", &self.variadic)
+            .finish()
+    }
 }
 
 impl Positional {
@@ -330,6 +408,8 @@ impl Positional {
             allowed_values: None,
             allowed_values_style: AllowedValuesStyle::Auto,
             allowed_value_labels: None,
+            value_hint_kind: ValueHint::Any,
+            validator: None,
             default_hint: String::new(),
         }
     }
@@ -356,6 +436,19 @@ impl Positional {
 
     pub fn allowed_values(mut self, values: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.allowed_values = Some(values.into_iter().map(Into::into).collect());
+        self
+    }
+
+    pub fn completion_hint(mut self, hint: ValueHint) -> Self {
+        self.value_hint_kind = hint;
+        self
+    }
+
+    pub fn validator<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&str) -> Result<(), String> + Send + Sync + 'static,
+    {
+        self.validator = Some(Arc::new(f));
         self
     }
 
