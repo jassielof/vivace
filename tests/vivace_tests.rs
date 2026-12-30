@@ -241,3 +241,117 @@ fn generates_completions_and_asciidoc() {
     assert!(adoc.contains("= Vivace Forge"));
     assert!(adoc.contains("== `forge deploy`"));
 }
+
+#[test]
+fn supports_count_flags_validators_requires_conflicts_and_from_context() {
+    use std::path::PathBuf;
+    use vivace::{FromContext, ParseContext, ValueHint};
+
+    struct BuildArgs {
+        verbosity: u8,
+        port: u16,
+        output: PathBuf,
+    }
+
+    impl FromContext for BuildArgs {
+        fn from_context(ctx: &ParseContext) -> Result<Self, VivaceError> {
+            Ok(Self {
+                verbosity: ctx.count_flag("verbose"),
+                port: ctx
+                    .flag_as::<u16>("port")
+                    .transpose()
+                    .map_err(|_| VivaceError::InvalidInt {
+                        flag: "port".into(),
+                        value: ctx.string_flag("port").unwrap_or_default().into(),
+                    })?
+                    .unwrap_or(8080),
+                output: ctx
+                    .path_flag("output")
+                    .unwrap_or_else(|| PathBuf::from("out")),
+            })
+        }
+    }
+
+    let mut app = App::new(AppOptions::new("tool"));
+    app.root_mut().add_flag(
+        Flag::count("verbose")
+            .short('v')
+            .persistent(true)
+            .brief("Increase verbosity."),
+    );
+    app.root_mut().add_subcommand(
+        Command::new("build")
+            .flag(
+                Flag::string("port")
+                    .validator(|v| {
+                        let n: u16 = v.parse().map_err(|_| "must be a valid port".to_string())?;
+                        if n == 0 {
+                            Err("port must be >= 1".to_string())
+                        } else {
+                            Ok(())
+                        }
+                    })
+                    .brief("Port number."),
+            )
+            .flag(
+                Flag::string("output")
+                    .short('o')
+                    .completion_hint(ValueHint::DirPath)
+                    .brief("Output directory."),
+            )
+            .flag(Flag::bool("sign").requires("key").brief("Sign build."))
+            .flag(Flag::string("key").brief("Signing key."))
+            .flag(
+                Flag::bool("quiet")
+                    .conflicts_with("verbose")
+                    .brief("Silence output."),
+            ),
+    );
+
+    let ctx = app
+        .parse_from(&["build", "-vvv", "--port", "3000", "-o", "dist"])
+        .unwrap();
+    let args: BuildArgs = ctx.extract().unwrap();
+    assert_eq!(args.verbosity, 3);
+    assert_eq!(args.port, 3000);
+    assert_eq!(args.output, PathBuf::from("dist"));
+
+    // Validator error
+    let err = app.parse_from(&["build", "--port", "0"]).unwrap_err();
+    assert!(matches!(err, VivaceError::ValidationFailed { .. }));
+
+    // Requires error
+    let err = app.parse_from(&["build", "--sign"]).unwrap_err();
+    assert!(matches!(err, VivaceError::MissingDependentFlag { .. }));
+
+    // Conflicts error
+    let err = app.parse_from(&["build", "-v", "--quiet"]).unwrap_err();
+    assert!(matches!(err, VivaceError::ConflictingFlags { .. }));
+
+    // Dynamic completions: persistent flag, DirPath hint
+    let flag_sugg =
+        vivace::completions::dynamic_suggestions(app.root(), &["build".into(), "--ver".into()]);
+    assert!(flag_sugg.contains("--verbose"));
+
+    let dir_sugg = vivace::completions::dynamic_suggestions(
+        app.root(),
+        &["build".into(), "-o".into(), "".into()],
+    );
+    assert_eq!(dir_sugg, "__vivace_dir__\n");
+}
+
+#[test]
+fn diagnostics_include_contextual_usage_and_allowed_value_suggestions() {
+    let app = make_fixture_app();
+    let argv = vec!["deploy".to_string(), "stagng".to_string()];
+    let err = vivace::parser::parse(app.root(), &argv, None).unwrap_err();
+    let diag = vivace::parser::diagnose_error(app.root(), &argv, &err);
+
+    assert_eq!(
+        diag.usage.as_deref(),
+        Some("forge deploy [OPTIONS] <environment> [artifacts]...")
+    );
+    let hint = diag.hint.unwrap();
+    assert!(hint.contains("did you mean 'staging'?"));
+    assert!(hint.contains("allowed values: dev, staging, prod"));
+}

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
 
 use lipgloss::{Color, Style};
@@ -151,10 +152,24 @@ impl App {
         &mut self,
         argv: &[String],
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        self.execute_from_os(&os_argv)
+    }
+
+    /// Parses and executes command hooks for OS-native argv input (preserving non-UTF-8 paths).
+    pub fn execute_from_os(
+        &mut self,
+        argv: &[OsString],
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         self.ensure_built_ins();
 
-        if self.completions_enabled && argv.first().map(String::as_str) == Some("__complete") {
-            let output = completions::dynamic_suggestions(&self.root, &argv[1..]);
+        let utf8_argv: Vec<String> = argv
+            .iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+
+        if self.completions_enabled && utf8_argv.first().map(String::as_str) == Some("__complete") {
+            let output = completions::dynamic_suggestions(&self.root, &utf8_argv[1..]);
             print!("{output}");
             return Ok(());
         }
@@ -170,12 +185,12 @@ impl App {
             .clone()
             .unwrap_or_else(|| std::env::vars().collect());
 
-        let ctx = match parser::parse(&self.root, argv, Some(&env_map)) {
+        let ctx = match parser::parse_os(&self.root, argv, Some(&env_map)) {
             Ok(ctx) => ctx,
             Err(err) => {
                 if err.is_parse_error() {
-                    let diag = parser::diagnose_error(&self.root, argv, &err);
-                    self.print_error(&diag.message, diag.hint.as_deref());
+                    let diag = parser::diagnose_error(&self.root, &utf8_argv, &err);
+                    self.print_diagnostic(&diag);
                 }
                 return Err(Box::new(err));
             }
@@ -220,10 +235,10 @@ impl App {
         Ok(())
     }
 
-    /// Parses and executes command hooks using `std::env::args()`.
+    /// Parses and executes command hooks using `std::env::args_os()`.
     pub fn execute_process(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        let argv: Vec<String> = std::env::args().skip(1).collect();
-        self.execute_from(&argv)
+        let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
+        self.execute_from_os(&argv)
     }
 
     pub fn render_help(&mut self, command_path: &[String], mode: HelpMode) -> String {
@@ -243,7 +258,7 @@ impl App {
         let _ = std::io::stdout().write_all(text.as_bytes());
     }
 
-    pub fn print_error(&self, message: &str, hint: Option<&str>) {
+    pub fn print_diagnostic(&self, diag: &parser::Diagnostic) {
         let color_mode = ColorMode::detect(std::io::stderr().is_terminal());
         let err_prefix = match color_mode {
             ColorMode::Plain => "error:".to_string(),
@@ -252,14 +267,32 @@ impl App {
                 .foreground(Color::from("1"))
                 .render("error:"),
         };
-        eprintln!("{err_prefix} {message}");
-        if let Some(hint) = hint {
+        eprintln!("{err_prefix} {}", diag.message);
+        if let Some(usage) = &diag.usage {
+            let usage_prefix = match color_mode {
+                ColorMode::Plain => "usage:".to_string(),
+                ColorMode::Styled => Style::new()
+                    .bold(true)
+                    .foreground(Color::from("6"))
+                    .render("usage:"),
+            };
+            eprintln!("{usage_prefix} {usage}");
+        }
+        if let Some(hint) = &diag.hint {
             let hint_prefix = match color_mode {
                 ColorMode::Plain => "hint:".to_string(),
                 ColorMode::Styled => Style::new().foreground(Color::from("3")).render("hint:"),
             };
             eprintln!("{hint_prefix} {hint}");
         }
+    }
+
+    pub fn print_error(&self, message: &str, hint: Option<&str>) {
+        self.print_diagnostic(&parser::Diagnostic {
+            message: message.to_string(),
+            usage: None,
+            hint: hint.map(str::to_string),
+        });
     }
 
     pub fn formatted_version(&self) -> Option<String> {

@@ -171,7 +171,30 @@ pub fn render(
 
     for (spec, brief, flag_opt) in &flag_rows {
         let styled_spec = styled(Style::new().foreground(Color::from("2")), spec, color_mode);
-        let desc = markup::render(brief, color_mode);
+        let mut desc = markup::render(brief, color_mode);
+        if mode == HelpMode::Full {
+            if let Some(flag) = flag_opt {
+                let mut tags = Vec::new();
+                if flag.required {
+                    tags.push("required");
+                }
+                if matches!(
+                    flag.value_type,
+                    FlagType::Count | FlagType::StringList | FlagType::KeyValueList
+                ) {
+                    tags.push("repeatable");
+                }
+                if !tags.is_empty() {
+                    let tag_text = format!("({})", tags.join(", "));
+                    let styled_tag =
+                        styled(Style::new().faint(true).italic(true), &tag_text, color_mode);
+                    if !desc.is_empty() {
+                        desc.push(' ');
+                    }
+                    desc.push_str(&styled_tag);
+                }
+            }
+        }
         append_row(
             &mut out,
             &styled_spec,
@@ -183,8 +206,8 @@ pub fn render(
 
         if mode == HelpMode::Full {
             if let Some(flag) = flag_opt {
+                let indent = " ".repeat(flag_col_width + 2);
                 if let Some(default) = &flag.default_value {
-                    let indent = " ".repeat(flag_col_width + 2);
                     let label = styled(Style::new().faint(true), "Default:", color_mode);
                     let val = styled(
                         Style::new().foreground(Color::from("3")),
@@ -194,7 +217,6 @@ pub fn render(
                     out.push_str(&format!("{indent}{label} {val}\n"));
                 }
                 if let Some(env_var) = flag.resolved_env_var(&root.env_prefix) {
-                    let indent = " ".repeat(flag_col_width + 2);
                     let label = styled(Style::new().faint(true), "Env:", color_mode);
                     let val = styled(
                         Style::new().foreground(Color::from("3")),
@@ -202,6 +224,36 @@ pub fn render(
                         color_mode,
                     );
                     out.push_str(&format!("{indent}{label} {val}\n"));
+                }
+                if !flag.requires.is_empty() {
+                    let label = styled(Style::new().faint(true), "Requires:", color_mode);
+                    let reqs: Vec<String> = flag
+                        .requires
+                        .iter()
+                        .map(|r| {
+                            styled(
+                                Style::new().foreground(Color::from("3")),
+                                &format!("--{r}"),
+                                color_mode,
+                            )
+                        })
+                        .collect();
+                    out.push_str(&format!("{indent}{label} {}\n", reqs.join(", ")));
+                }
+                if !flag.conflicts_with.is_empty() {
+                    let label = styled(Style::new().faint(true), "Conflicts:", color_mode);
+                    let confs: Vec<String> = flag
+                        .conflicts_with
+                        .iter()
+                        .map(|c| {
+                            styled(
+                                Style::new().foreground(Color::from("3")),
+                                &format!("--{c}"),
+                                color_mode,
+                            )
+                        })
+                        .collect();
+                    out.push_str(&format!("{indent}{label} {}\n", confs.join(", ")));
                 }
                 if let Some(allowed) = &flag.allowed_values {
                     append_allowed_values(
@@ -346,7 +398,7 @@ pub fn render(
     out
 }
 
-fn format_usage(chain: &[&Command]) -> String {
+pub fn format_usage(chain: &[&Command]) -> String {
     let command = *chain.last().unwrap();
     if let Some(custom) = &command.usage_override {
         return custom.clone();
