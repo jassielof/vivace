@@ -104,20 +104,184 @@ complete -c {bin} -f -a '(__{bin}_complete)'
 }}
 "#
         ),
-        Shell::Nushell => format!(
-            r#"let external_completer = {{|spans|
-  let raw = (^{bin} __complete ...($spans | skip 1) | str trim)
-  if $raw == "__vivace_file__" or $raw == "__vivace_dir__" {{
-    return null
-  }}
-  $raw | lines | each {{|line|
-    let parts = ($line | split row "\t")
-    {{ value: ($parts | get 0), description: ($parts | get -i 1 | default "") }}
-  }}
-}}
-"#
-        ),
+        Shell::Nushell => render_nushell(root),
     }
+}
+
+fn render_nushell(root: &Command) -> String {
+    let mut completers = String::new();
+    let mut externs = String::new();
+    let mut path = vec![root.name.as_str()];
+    render_nushell_command(root, &mut path, &[], &mut completers, &mut externs);
+
+    let mut out = String::new();
+    if !completers.is_empty() {
+        out.push_str(&completers);
+        out.push('\n');
+    }
+    out.push_str(&externs);
+    out
+}
+
+fn render_nushell_command<'a>(
+    cmd: &'a Command,
+    path: &mut Vec<&'a str>,
+    inherited_flags: &[&'a Flag],
+    completers: &mut String,
+    externs: &mut String,
+) {
+    let full_cmd = path.join(" ");
+
+    // Collect completer helpers for any allowed_values on this command's flags or positionals.
+    for pos in &cmd.positionals {
+        if let Some(allowed) = &pos.allowed_values {
+            let fn_name = format!("nu-complete {full_cmd} {}", pos.name);
+            write_nu_completer(completers, &fn_name, allowed);
+        }
+    }
+    for flag in &cmd.flags {
+        if !flag.is_hidden
+            && let Some(allowed) = &flag.allowed_values
+        {
+            let fn_name = format!("nu-complete {full_cmd} {}", flag.name);
+            write_nu_completer(completers, &fn_name, allowed);
+        }
+    }
+
+    write_nu_extern(externs, &full_cmd, &full_cmd, cmd, inherited_flags);
+
+    // Emit aliases at the same level so e.g. `voila amalg` completes identically.
+    if path.len() > 1 {
+        let parent_prefix = path[..path.len() - 1].join(" ");
+        for alias in &cmd.aliases {
+            let alias_cmd = format!("{parent_prefix} {alias}");
+            write_nu_extern(externs, &alias_cmd, &full_cmd, cmd, inherited_flags);
+        }
+    }
+
+    // Recurse into visible subcommands with persistent flags inherited.
+    let mut next_inherited: Vec<&'a Flag> = inherited_flags.to_vec();
+    for flag in &cmd.flags {
+        if flag.persistent && !flag.is_hidden {
+            next_inherited.push(flag);
+        }
+    }
+
+    for sub in &cmd.subcommands {
+        if sub.is_hidden {
+            continue;
+        }
+        path.push(sub.name.as_str());
+        render_nushell_command(sub, path, &next_inherited, completers, externs);
+        path.pop();
+    }
+}
+
+fn write_nu_completer(out: &mut String, fn_name: &str, allowed: &[String]) {
+    out.push_str(&format!("def \"{fn_name}\" [] {{\n  [\n"));
+    for val in allowed {
+        let escaped = val.replace('\\', "\\\\").replace('"', "\\\"");
+        out.push_str(&format!("    \"{escaped}\"\n"));
+    }
+    out.push_str("  ]\n}\n\n");
+}
+
+fn write_nu_extern(
+    out: &mut String,
+    cmd_name: &str,
+    canonical_cmd: &str,
+    cmd: &Command,
+    inherited_flags: &[&Flag],
+) {
+    if !cmd.brief.is_empty() {
+        out.push_str(&format!("# {}\n", single_line(&cmd.brief)));
+    }
+    out.push_str(&format!("export extern \"{cmd_name}\" [\n"));
+
+    // Positionals
+    for pos in &cmd.positionals {
+        let nu_type = if pos.allowed_values.is_some() {
+            format!("string@\"nu-complete {canonical_cmd} {}\"", pos.name)
+        } else {
+            nu_type_for_hint(pos.value_hint_kind).to_string()
+        };
+        let param = if pos.variadic {
+            format!("...{}: {nu_type}", nu_ident(&pos.name))
+        } else if pos.required {
+            format!("{}: {nu_type}", nu_ident(&pos.name))
+        } else {
+            format!("{}?: {nu_type}", nu_ident(&pos.name))
+        };
+        if pos.brief.is_empty() {
+            out.push_str(&format!("  {param}\n"));
+        } else {
+            out.push_str(&format!("  {param} # {}\n", single_line(&pos.brief)));
+        }
+    }
+
+    // Own + inherited persistent flags
+    let all_flags = inherited_flags
+        .iter()
+        .copied()
+        .chain(cmd.flags.iter().filter(|f| !f.is_hidden));
+
+    for flag in all_flags {
+        let name_spec = match flag.short {
+            Some(ch) => format!("--{}(-{ch})", flag.name),
+            None => format!("--{}", flag.name),
+        };
+        let type_suffix = match flag.value_type {
+            FlagType::Bool | FlagType::Count => String::new(),
+            FlagType::Int => ": int".to_string(),
+            FlagType::Float => ": number".to_string(),
+            _ => {
+                if flag.allowed_values.is_some() {
+                    format!(": string@\"nu-complete {canonical_cmd} {}\"", flag.name)
+                } else {
+                    format!(": {}", nu_type_for_hint(flag.value_hint_kind))
+                }
+            }
+        };
+        if flag.brief.is_empty() {
+            out.push_str(&format!("  {name_spec}{type_suffix}\n"));
+        } else {
+            out.push_str(&format!(
+                "  {name_spec}{type_suffix} # {}\n",
+                single_line(&flag.brief)
+            ));
+        }
+
+        if flag.negatable && flag.value_type == FlagType::Bool {
+            out.push_str(&format!("  --no-{} # Disable {}\n", flag.name, flag.name));
+        }
+    }
+
+    out.push_str("  --help(-h) # Print help\n");
+    out.push_str("]\n\n");
+}
+
+fn nu_type_for_hint(hint: ValueHint) -> &'static str {
+    match hint {
+        ValueHint::FilePath | ValueHint::ExecutablePath => "path",
+        ValueHint::DirPath => "directory",
+        _ => "string",
+    }
+}
+
+fn nu_ident(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn single_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Computes context-aware dynamic tab-completion suggestions for `__complete`.

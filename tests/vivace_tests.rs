@@ -225,17 +225,16 @@ fn executes_hooks_in_lifecycle_order() {
 #[test]
 fn generates_completions_and_asciidoc() {
     let mut app = make_fixture_app();
-    for shell in [
-        Shell::Bash,
-        Shell::Zsh,
-        Shell::Fish,
-        Shell::PowerShell,
-        Shell::Nushell,
-    ] {
+    for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
         let script = app.generate_completions(shell);
         assert!(script.contains("forge"));
         assert!(script.contains("__complete"));
     }
+
+    let nu = app.generate_completions(Shell::Nushell);
+    assert!(nu.contains("export extern \"forge\""));
+    assert!(nu.contains("export extern \"forge deploy\""));
+    assert!(nu.contains("nu-complete forge deploy environment"));
 
     let adoc = app.generate_docs();
     assert!(adoc.contains("= Vivace Forge"));
