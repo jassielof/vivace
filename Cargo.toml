@@ -1,0 +1,12 @@
+[package]
+name = "vivace"
+version = "0.1.0"
+edition = "2021"
+description = "A CLI parsing, help, completion, and documentation framework for Rust"
+license = "MPL-2.0"
+readme = "README.adoc"
+repository = "https://github.com/jassielof/Vivace"
+
+[dependencies]
+lipgloss = "0.1.3"
+terminal_size = "0.4"
